@@ -47,8 +47,8 @@ Build:
 
 Accept:
 - DATA §4 is filled with evidence.
-- `pytest -m data` passes on the downloaded streams (schema valid, time monotonic).
-- The streams artifact is under 200 MB.
+- `pytest -m data` passes on the streams downloaded into the workflow's temporary workspace (schema valid, time monotonic).
+- The private Kaggle streams output is under 200 MB.
 
 ### M3: Core math (parallel with M2's Kaggle wait; 1:15–2:45)
 

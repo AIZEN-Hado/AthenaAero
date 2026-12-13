@@ -44,6 +44,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the devcontainer and CI use the same locked dependencies. The explicit PyTorch CPU index supplies the Linux and Windows wheels, and PyPI supplies the CPU-capable macOS wheels.
 - *Cost:* dependency updates require regenerating `uv.lock`.
 
+**ADR-012: Keep MMAUD streams in private Kaggle outputs.**
+- *Why:* GitHub Actions artifacts in the public repository are available to signed-in readers. The workflow can download private streams into its temporary workspace to validate them and upload explicitly allowed reports.
+- *Cost:* local runs require an authorized download from Kaggle. Frames and trained weights stay in private Kaggle outputs.
+
+**ADR-013: Support package installation on the Kaggle image's Python 3.12.**
+- *Why:* the Kaggle image uses Python 3.12, and kernels install AthenaAero from its source commit. Local development, CI and the Python language target use 3.11. [Kaggle image releases](https://github.com/Kaggle/docker-python/releases)
+- *Cost:* the lockfile covers both interpreter versions.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
@@ -55,3 +63,4 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-5 | DATA §3 Q1–Q7 | M2 | open |
 | OQ-6 | AGENTS.md requires completing each milestone before starting the next. PLAN §1 schedules M3 during the M2 Kaggle wait, and PLAN §2 shows the same overlap. Which sequencing rule applies? | Owner | open |
 | OQ-7 | DATA §3 and OQ-5 assign Q1–Q7 to M2. PLAN §1 limits the M2 inventory to Q1–Q4 and Q7, schedules the Q5 clock-offset measurement in M6, and schedules the Q6 camera-label work in M7. Which milestone owns each answer? | Owner | open |
+| OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |

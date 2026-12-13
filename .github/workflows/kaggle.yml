@@ -1,0 +1,125 @@
+name: kaggle
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        type: choice
+        required: true
+        options: [probe, extract, train, infer]
+      timeout_min:
+        type: number
+        default: 180
+
+concurrency:
+  group: kaggle-${{ inputs.job }}
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      KAGGLE_USERNAME: ${{ vars.KAGGLE_USERNAME }}
+      KERNEL_JOB: ${{ inputs.job }}
+      TIMEOUT_MIN: ${{ inputs.timeout_min }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+      - name: Install Kaggle CLI
+        run: pip install kaggle==2.2.5
+      - name: Render kernel
+        run: |
+          mkdir -p out "build/$KERNEL_JOB"
+          touch out/bridge.log
+          if [[ ! "$TIMEOUT_MIN" =~ ^[1-9][0-9]*$ || -z "$KAGGLE_USERNAME" ]]; then
+            echo 'Set KAGGLE_USERNAME and supply a positive integer timeout_min.' | tee out/bridge.log
+            exit 1
+          fi
+          if [[ ! -f "kaggle/$KERNEL_JOB/kernel-metadata.json.tmpl" ]]; then
+            echo "Kaggle job $KERNEL_JOB has no kernel template." | tee out/bridge.log
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          job = os.environ["KERNEL_JOB"]
+          for filename in ("kernel-metadata.json.tmpl", "main.py"):
+              content = (Path("kaggle") / job / filename).read_text()
+              for variable in ("KAGGLE_USERNAME", "GITHUB_SHA"):
+                  content = content.replace("${" + variable + "}", os.environ[variable])
+              (Path("build") / job / filename.removesuffix(".tmpl")).write_text(content)
+          PY
+      - name: Authenticate and push kernel
+        id: push
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          if [[ -z "$KAGGLE_API_TOKEN" ]] || ! kaggle kernels list --mine --page-size 1 >/dev/null 2>&1; then
+            echo 'Kaggle authentication failed. Check the KAGGLE_API_TOKEN Actions secret.' | tee -a out/bridge.log
+            exit 1
+          fi
+          echo 'Kaggle token authentication succeeded.' | tee -a out/bridge.log
+          if [[ "$KERNEL_JOB" == probe ]] && ! kaggle quota; then
+            echo 'Kaggle accelerator quota is unavailable.'
+          fi
+          push_result=$(kaggle kernels push -p "build/$KERNEL_JOB" --timeout "$((TIMEOUT_MIN * 60))")
+          printf '%s\n' "$push_result" | tee -a out/bridge.log
+          version=$(printf '%s\n' "$push_result" | sed -nE 's/^Kernel version ([0-9]+) successfully pushed\..*/\1/p')
+          if [[ -z "$version" ]]; then
+            echo 'Kaggle did not report the pushed kernel version.' | tee -a out/bridge.log
+            exit 1
+          fi
+          echo "kernel=$KAGGLE_USERNAME/athena-$KERNEL_JOB/v$version" >> "$GITHUB_OUTPUT"
+      - name: Watch kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: ${{ steps.push.outputs.kernel }}
+        run: |
+          deadline=$((SECONDS + TIMEOUT_MIN * 60))
+          while (( SECONDS < deadline )); do
+            result=$(timeout "$((deadline - SECONDS))" kaggle kernels status "$KERNEL")
+            printf '%s\n' "$result" | tee -a out/bridge.log
+            status=$(printf '%s\n' "$result" | sed -nE 's/.* has status "([^"]+)".*/\1/p')
+            case "${status,,}" in
+              complete|*[._]complete) exit 0 ;;
+              error|*[._]error|cancelled|*[._]cancelled|canceled|*[._]canceled) exit 1 ;;
+            esac
+            remaining=$((deadline - SECONDS))
+            if (( remaining <= 0 )); then
+              break
+            fi
+            sleep "$((remaining < 60 ? remaining : 60))"
+          done
+          echo "Kaggle kernel timed out after $TIMEOUT_MIN minutes." | tee -a out/bridge.log
+          exit 1
+      - name: Download probe report and log
+        if: ${{ always() && inputs.job == 'probe' && steps.push.outputs.kernel != '' }}
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: ${{ steps.push.outputs.kernel }}
+        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(env|run)\.json$'
+      - name: Verify probe report
+        if: ${{ inputs.job == 'probe' }}
+        run: |
+          jq -e --arg sha "$GITHUB_SHA" '.job == "probe" and .sha == $sha and .status == "complete"' out/summary/run.json >/dev/null
+          jq '. + {kaggle_auth_ok: true}' out/summary/env.json > out/env.json
+          mv out/env.json out/summary/env.json
+      - name: Upload probe report and logs
+        if: ${{ always() && inputs.job == 'probe' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: probe
+          path: |
+            out/summary/env.json
+            out/summary/run.json
+            out/*.log
+          retention-days: 7

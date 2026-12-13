@@ -1,30 +1,30 @@
 # STATUS
 
 **Updated:** 2026-12-13
-**Milestone:** M0 scaffold implemented and verified locally. Acceptance also requires the push CI run to pass.
+**Milestone:** M1 Kaggle bridge implemented and verified locally. Acceptance requires a successful remote probe and review of its artifact.
 **Branch:** `main`
 
 ## Done
 
 - Agent guide (`AGENTS.md`, `CLAUDE.md`), PRD, TRD, architecture, data notes, plan, runbook, decisions.
 - Python 3.11 package and locked dependencies, TRD §11 defaults, push CI, devcontainer and package import smoke test.
-- Local verification: `uv sync` succeeded. Ruff format reported `2 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.16s`.
+- M0 passed locally and in [push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49113448084).
 - GitHub reports public visibility (O4), so ADR-006's public-repo path applies.
+- The `KAGGLE_API_TOKEN` Actions secret and `KAGGLE_USERNAME` variable are present (O2 and O3). The owner authorized workflow dispatch (O5).
+- The Kaggle workflow pins the CLI and the source commit, polls a specific kernel version, and allowlists the probe reports and logs. ADR-012 keeps streams in private Kaggle outputs.
+- M1 local checks: Ruff format reported `3 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.15s`. The package wheel imports on Python 3.12, and the workflow's render step produced valid probe metadata and Python source.
 
 ## Next
 
-- **M1 Kaggle bridge** (`docs/PLAN.md` §1), after M0 push CI passes and the owner setup in PLAN §0 is complete.
+- Dispatch and verify the M1 `probe` job, then start **M2 Data discovery and extraction** (`docs/PLAN.md` §1).
 
 ## Waiting on the owner
 
-- O1: Kaggle phone verification
-- O2: `KAGGLE_API_TOKEN` secret
-- O3: `KAGGLE_USERNAME` variable
-- O5: agent permission for `gh workflow run` (OQ-3)
+- O1: Kaggle phone verification. The probe checks the GPU and internet access that depend on it.
 
 ## Results so far
 
-None. No runs yet.
+Kaggle environment and tracking results are pending.
 
 ## Tuning log
 

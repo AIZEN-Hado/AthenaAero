@@ -70,4 +70,4 @@ TRD §6 defines it. In short:
 - `gt.npz`: `t, p` in the Leica frame
 - `calib.json`: `T_SB` and the camera intrinsics, each with its provenance
 
-`data/` is in `.gitignore`. The streams travel only as private GitHub Actions artifacts or Kaggle outputs.
+`data/` is in `.gitignore`. Streams live in private Kaggle outputs. The extract workflow downloads them into its temporary workspace for validation, and authorized users can download them from Kaggle for local evaluation (ADR-012).

@@ -110,14 +110,14 @@ flowchart LR
   K -->|pip install athena at commit SHA| GH
   K -->|internet| HF[Hugging Face: MMAUD]
   K -->|kernel output| WF
-  WF -->|small artifacts: streams, metrics, logs| GH
-  A -->|gh run download| CS[Agent workspace or Codespace]
+  WF -->|allowlisted reports| GH
+  K -->|authorized download of private streams| CS[Agent workspace or Codespace]
   CS -->|athena track / eval / bench| R[runs/]
 ```
 
 - **The `athena` package installs inside Kaggle** from this repo, pinned to the commit SHA the workflow passes in. So the front-ends that run remotely are the same code as the ones tested in CI. This needs a public repo; the fallback is ADR-006.
 - **Kernel chaining:** `train` and `infer` list `extract` as a `kernel_sources` input. Big intermediate data (frames, raw points) never leaves Kaggle.
-- **What comes back:** measurement streams, GT, calibration JSON, detector metrics, benchmark JSON, logs. All of it is small. Nothing derived from the dataset gets committed (licence).
+- **What comes back:** the workflow downloads compact measurement streams, GT and calibration into its temporary workspace for validation. GitHub artifacts contain allowlisted reports. Authorized users download private streams from Kaggle for local evaluation (ADR-012).
 
 ## 6. Jobs
 
@@ -130,7 +130,7 @@ flowchart LR
 
 ## 7. Failure handling
 
-- Workflows have a hard `timeout-minutes`. The poll loop stops on Kaggle states `complete`, `error` or `cancelled`. Logs are uploaded every time (`if: always()`).
+- Workflows have a hard `timeout-minutes`. The poll loop stops on Kaggle states `complete`, `error` or `cancelled`. Allowlisted diagnostics are uploaded on success and failure (`if: always()`).
 - Adapters validate schemas at load time (`data/streams.py`) and raise `StreamSchemaError` with the file and the key.
 - The tracker can't fail silently. Non-finite state raises `FilterDivergence` with the track ID and time.
 

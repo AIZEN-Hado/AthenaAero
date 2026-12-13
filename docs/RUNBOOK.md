@@ -1,6 +1,6 @@
 # RUNBOOK: remote jobs on Kaggle through GitHub Actions
 
-Nothing runs on the owner's laptop. GitHub Actions sends each job to Kaggle, waits for it, and stores the small outputs as an artifact.
+GitHub Actions sends each job to Kaggle, waits for it, and uploads allowlisted reports. Dataset-derived outputs stay in private Kaggle kernels (ADR-012).
 
 ## 1. One-time setup (owner)
 
@@ -22,13 +22,13 @@ Nothing runs on the owner's laptop. GitHub Actions sends each job to Kaggle, wai
 - **Concurrency:** one run per job name.
 
 **Steps:**
-1. Check out the repo; set up Python 3.11; `pip install kaggle` (pinned).
+1. Check out the repo, set up Python 3.11, and run `pip install kaggle==2.2.5`.
 2. **Render the metadata:** substitute `${KAGGLE_USERNAME}` and `${GITHUB_SHA}` into `kaggle/<job>/kernel-metadata.json.tmpl` and `main.py`, writing to `build/<job>/`.
 3. **Auth check:** run `kaggle kernels list --mine --page-size 1`, with `KAGGLE_API_TOKEN` taken from the secret. If that fails, the job fails with a clear message (see §5).
-4. Run `kaggle kernels push -p build/<job>`.
-5. **Poll:** every 60 s, run `kaggle kernels status <user>/athena-<job>`. Stop on `complete`; fail on `error` or `cancelled`; fail after `timeout_min`.
-6. Run `kaggle kernels output <user>/athena-<job> -p out/`.
-7. **Upload the artifact:** `out/summary/**` plus the log, always (`if: always()`). Retention is 7 days.
+4. Run `kaggle kernels push -p build/<job>` with the requested timeout in seconds.
+5. **Poll the pushed version** every 60 s with `kaggle kernels status <user>/athena-<job>/v<version>`. Stop on `complete`, fail on `error` or `cancelled`, and fail after `timeout_min`.
+6. Use `kaggle kernels output` for that version. For `probe`, fetch the environment and run reports and the log. For `extract`, download streams to the runner's temporary workspace and run `pytest -m data` there.
+7. **Upload allowlisted reports** with a 7-day retention and `if: always()`. The `probe` artifact contains `env.json`, `run.json` and its logs. Public artifacts for data jobs are limited to safe reports such as test results. Measurement streams, frames and trained weights stay in private Kaggle outputs.
 
 **Kernel metadata template:**
 
@@ -51,7 +51,7 @@ Nothing runs on the owner's laptop. GitHub Actions sends each job to Kaggle, wai
 - `infer` lists both `extract` and `train`.
 
 **Kernel conventions:**
-- The first line of `main.py` installs the package:
+- Each `main.py` installs the package from the source commit at startup:
 
   ```
   pip install "athenaaero @ git+https://github.com/AIZEN-Hado/athenaaero@${GITHUB_SHA}"
@@ -60,7 +60,7 @@ Nothing runs on the owner's laptop. GitHub Actions sends each job to Kaggle, wai
   The distribution is named `athenaaero`; the import package is `athena`.
 
 - Large outputs go to `/kaggle/working/`, where the next kernels can chain from them.
-- Small outputs meant for GitHub go to `/kaggle/working/summary/`, kept under 200 MB.
+- Each kernel's reports go to `/kaggle/working/summary/`. The private streams output stays under 200 MB.
 - Every kernel writes `summary/run.json` with `job`, `sha`, the start and end time, and its status.
 
 ## 3. Running jobs
@@ -68,14 +68,16 @@ Nothing runs on the owner's laptop. GitHub Actions sends each job to Kaggle, wai
 **Agent:**
 
 ```bash
-gh workflow run kaggle.yml -f job=extract
+gh workflow run kaggle.yml -f job=probe
 gh run watch "$(gh run list -w kaggle.yml -L 1 --json databaseId -q '.[0].databaseId')"
-gh run download <run-id> -D data/remote/extract
+gh run download <run-id> -n probe -D data/remote/probe
 ```
 
 **Owner:** Actions tab › "kaggle" › Run workflow › choose a job › Run.
 
 **Order:** `probe` → `extract` → `train` → `infer`. `train` and `infer` reuse the latest `extract` output.
+
+For local runs, download the streams from the private `athena-extract` kernel as an authorized Kaggle user.
 
 ## 4. Quotas and cost
 
@@ -91,4 +93,4 @@ gh run download <run-id> -D data/remote/extract
 | Kernel has no GPU or no internet | The phone number isn't verified, or the quota is used up. Check `env.json` from `probe` |
 | `pip install git+…` fails in the kernel | The repo is private. Use the ADR-006 fallback (a wheel uploaded as a Kaggle dataset) |
 | `snapshot_download` is slow or fails | Keep `HF_HUB_DISABLE_XET=1` set; narrow `allow_patterns`; retry once |
-| Artifact too large | Write only measurement streams to `summary/`, never raw points or frames |
+| Private streams output too large | Keep the compact CSR streams below 200 MB and store frames separately in the private kernel |
