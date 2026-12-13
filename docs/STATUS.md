@@ -19,7 +19,7 @@
 
 ## Next
 
-- Run the M2 source inventory, record Q1–Q4 and Q7 evidence, then implement and validate the CSR stream adapters.
+- Check the Mavic3 bag index for TF. The source inventory resolved Q1–Q4 and found a Mavic2 CAD reference for Q7. Mavic3 extrinsics still need evidence before extraction can write `calib.json`.
 
 ## Results so far
 

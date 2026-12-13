@@ -63,7 +63,13 @@ Write every answer back into this file (§4) with its evidence: the file name an
 
 ## 4. Resolved facts
 
-*(Empty until M2. Append answers here as `Qn: answer, with evidence.`)*
+The inventory read `Yuan-Shenghai/MMAUD` revision `ffa73496c533b5c4e37cac5df6c39e9b6747c53a`. The filesystem-format Mavic3 excerpt spans about 170 seconds. The 321.1 s duration in §2 describes the source sequence. [File inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122163542) · [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
+
+- **Q1:** `radar_enhance_pcl/1692846887.846020.npy` is `float64`, shape `(333, 3)`, with forward-axis values spanning 4.497–7.258 m. `V1/source_scripts/extract_radar.py` reads `/radar_enhanced_pcl` and saves only `[-y, -z, x]` in metres. Radar uses `pos3` measurements. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
+- **Q2:** Basenames are seconds with six fractional digits, for example `1692846887.899958.npy`. The sensor exporters use `header.stamp.to_sec()` and the GT exporter uses the bag timestamp's `to_sec()`. Across sorted filenames the median periods are 99.96 ms for Mid360, 66.61 ms for radar, 32.12 ms for images and 200.34 ms for GT. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
+- **Q3:** Each GT file is a `float64` vector of three positions from `/leica/point/relative` after the exporter subtracts its fixed origin `[1.135169, 8.351854, 0.555976]`. Use the exported positions as `W` for V1 alignment. The sample `1692846887.830421.npy` has shape `(3,)`. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
+- **Q4:** `lidar_360` contains 1,622 Mid360 scans from `/livox_mid360/lidar`. `extract_lidar.py` preserves the sensor's XYZ in metres. `1692846887.899958.npy` is `float64` with shape `(19968, 3)`. The separate `livox_avia` export uses `[-y, -z, x]`. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
+- **Q7:** The left camera YAML supplies omni+radtan intrinsics at 1280 × 960. `initial_radar_to_left_camera.yaml` labels its matrix as a V1 Mavic2 CAD starting point for raw radar coordinates. `TRANSFORMS.md` confirms that the source lacks a complete refined extrinsic set. Mavic3's `T_SB` values are pending evidence from its bag's TF or a calibration run. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
 
 ## 5. AthenaAero stream format
 

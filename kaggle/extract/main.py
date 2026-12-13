@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -6,6 +7,7 @@ import sys
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 
@@ -71,8 +73,47 @@ def file_inventory(paths: list[str]) -> tuple[list[dict[str, object]], list[str]
     return inventory, samples
 
 
+def bag_header(source: BinaryIO) -> dict[str, bytes]:
+    size = int.from_bytes(source.read(4), "little")
+    if not 0 < size <= 1_048_576:
+        raise ValueError(f"Invalid ROS bag field block size: {size}")
+    block = source.read(size)
+    if len(block) != size:
+        raise ValueError("Truncated ROS bag field block")
+    fields: dict[str, bytes] = {}
+    with io.BytesIO(block) as data:
+        while data.tell() < size:
+            field_size = int.from_bytes(data.read(4), "little")
+            field = data.read(field_size)
+            name, separator, value = field.partition(b"=")
+            if len(field) != field_size or not separator:
+                raise ValueError("Invalid ROS bag header field")
+            fields[name.decode()] = value
+    return fields
+
+
+def bag_connections(source: BinaryIO) -> dict[str, str]:
+    if source.readline() != b"#ROSBAG V2.0\n":
+        raise ValueError("Expected ROS bag version 2.0")
+    header = bag_header(source)
+    if header.get("op") != b"\x03":
+        raise ValueError("Expected ROS bag file header")
+    index_position = int.from_bytes(header["index_pos"], "little")
+    if index_position == 0:
+        raise ValueError("ROS bag is unindexed")
+    source.seek(index_position)
+    connections = {}
+    for _ in range(int.from_bytes(header["conn_count"], "little")):
+        connection = bag_header(source)
+        if connection.get("op") != b"\x07":
+            raise ValueError("Expected ROS bag connection record")
+        metadata = bag_header(source)
+        connections[connection["topic"].decode()] = metadata["type"].decode()
+    return connections
+
+
 def discover(directory: Path) -> dict[str, object]:
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import HfApi, HfFileSystem, snapshot_download
     from yaml import YAMLError, safe_load
 
     repo_id = "Yuan-Shenghai/MMAUD"
@@ -153,6 +194,14 @@ def discover(directory: Path) -> dict[str, object]:
             )
             if re.search(pattern, line, re.IGNORECASE)
         }
+    filesystem = HfFileSystem(token=False)
+    bag_topics: dict[str, dict[str, str]] = {}
+    for path in ("V1/rosbag/Mavic3.bag", "V1/ground_truth/Mavic3.bag"):
+        if path in paths:
+            with filesystem.open(
+                f"datasets/{repo_id}@{revision}/{path}", "rb", block_size=1_048_576
+            ) as source:
+                bag_topics[path] = bag_connections(source)
     return {
         "repo_id": repo_id,
         "revision": revision,
@@ -166,6 +215,7 @@ def discover(directory: Path) -> dict[str, object]:
         "groups": files,
         "npy": {path: array_summary(directory / path) for path in samples},
         "source_evidence": evidence,
+        "bag_topics": bag_topics,
         "calibration": calibration_records,
         "transforms_present": transforms_path in calibration,
     }
