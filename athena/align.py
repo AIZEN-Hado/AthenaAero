@@ -1,5 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
+from scipy.optimize import minimize_scalar
 
 Points = NDArray[np.float64]
 
@@ -52,3 +53,22 @@ def robust_umeyama(
     fit = umeyama(source[best], target[best])
     inliers = _frame_inliers(_residual(source, target, fit), frame, inlier_m)
     return *umeyama(source[inliers], target[inliers]), inliers
+
+
+def interpolate(t: Points, p: Points, query: Points) -> Points:
+    """Linear interpolation of the trajectory `p(t)` at `query` times."""
+    return np.stack([np.interp(query, t, p[:, axis]) for axis in range(3)], axis=1)
+
+
+def time_offset(
+    source: Points, times: Points, gt_t: Points, gt_p: Points, bound_s: float
+) -> float:
+    """`δ` minimising the Umeyama residual against GT at `times + δ` (TRD §7)."""
+
+    def rms(delta: float) -> float:
+        target = interpolate(gt_t, gt_p, times + delta)
+        residual = _residual(source, target, umeyama(source, target))
+        return float(np.sqrt(np.mean(residual**2)))
+
+    result = minimize_scalar(rms, bounds=(-bound_s, bound_s), method="bounded")
+    return float(result.x)

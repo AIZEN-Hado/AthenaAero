@@ -57,8 +57,9 @@ def test_mavic3_stream_schema_and_time() -> None:
     t, _ = read_ground_truth(sequence / "gt.npz")
     assert t.size > 0
     calib = json.loads((sequence / "calib.json").read_text())
-    for sensor in ("lidar", "radar"):
-        T_SB = np.array(calib[sensor]["T_SB"])
-        np.testing.assert_allclose(T_SB[:3, :3] @ T_SB[:3, :3].T, np.eye(3), atol=1e-9)
-        np.testing.assert_array_equal(T_SB[3], [0, 0, 0, 1])
-        assert calib[sensor]["source"]["inlier_frames"] >= 3
+    T_SB = np.array(calib["lidar"]["T_SB"])
+    np.testing.assert_allclose(T_SB[:3, :3] @ T_SB[:3, :3].T, np.eye(3), atol=1e-9)
+    np.testing.assert_array_equal(T_SB[3], [0, 0, 0, 1])
+    # A clutter-dominated fit had an RMS of 0.54 m; the tuned fit is near 0.06 m.
+    assert calib["lidar"]["source"]["rms_residual_m"] < 0.15
+    assert calib["radar"]["T_SB"] is None

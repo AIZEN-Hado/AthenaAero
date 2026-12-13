@@ -21,7 +21,14 @@ sigma = [0.3, 0.02, 0.04, 0.2]   # range m, az rad, el rad, range rate m/s
 kappa = 0.15
 score_min = 0.4
 
-[detect]
+[detect.lidar]
+voxel_m = 0.5
+static_frac = 0.05      # the Mid360 pattern hits static voxels in few frames (tuning log)
+cluster_radius_m = 0.6
+min_points = 3
+sigma_floor_m = 0.05
+
+[detect.radar]
 voxel_m = 0.5
 static_frac = 0.6
 cluster_radius_m = 0.6
@@ -30,6 +37,7 @@ sigma_floor_m = 0.05
 
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
+offset_bound_s = 0.5   # s, time-offset search bound (TRD §7)
 
 [metrics]
 d_cov = 2.0

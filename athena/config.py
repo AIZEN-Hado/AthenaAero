@@ -53,6 +53,7 @@ class DetectConfig:
 @dataclass(frozen=True, slots=True)
 class AlignConfig:
     inlier_m: float
+    offset_bound_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +69,7 @@ class Config:
     offsets_s: OffsetsConfig
     radar: RadarConfig
     camera: CameraConfig
-    detect: DetectConfig
+    detect: dict[str, DetectConfig]
     align: AlignConfig
     metrics: MetricsConfig
 
@@ -82,16 +83,14 @@ def _finite(value: object) -> bool:
 
 
 def _validate(config: Config) -> None:
-    tracker, detect = config.tracker, config.detect
+    tracker = config.tracker
     positive = {
         "tracker.delete_after_s": tracker.delete_after_s,
         "tracker.p_max": tracker.p_max,
         "tracker.sigma_v0": tracker.sigma_v0,
         "camera.kappa": config.camera.kappa,
-        "detect.voxel_m": detect.voxel_m,
-        "detect.cluster_radius_m": detect.cluster_radius_m,
-        "detect.sigma_floor_m": detect.sigma_floor_m,
         "align.inlier_m": config.align.inlier_m,
+        "align.offset_bound_s": config.align.offset_bound_s,
         "metrics.d_cov": config.metrics.d_cov,
         "metrics.d_match": config.metrics.d_match,
     }
@@ -108,10 +107,25 @@ def _validate(config: Config) -> None:
             raise ConfigError(f"{key} must be between zero and one, exclusive")
     for key, value in {
         "camera.score_min": config.camera.score_min,
-        "detect.static_frac": detect.static_frac,
     }.items():
         if not _finite(value) or not 0 <= value <= 1:
             raise ConfigError(f"{key} must be between zero and one, inclusive")
+    if config.detect.keys() != {"lidar", "radar"}:
+        raise ConfigError("detect must contain lidar and radar sections")
+    for sensor, detect in config.detect.items():
+        for key, value in {
+            "voxel_m": detect.voxel_m,
+            "cluster_radius_m": detect.cluster_radius_m,
+            "sigma_floor_m": detect.sigma_floor_m,
+        }.items():
+            if not _finite(value) or value <= 0:
+                raise ConfigError(f"detect.{sensor}.{key} must be finite and positive")
+        if not _finite(detect.static_frac) or not 0 <= detect.static_frac <= 1:
+            raise ConfigError(
+                f"detect.{sensor}.static_frac must be between zero and one, inclusive"
+            )
+        if type(detect.min_points) is not int or detect.min_points < 1:
+            raise ConfigError(f"detect.{sensor}.min_points must be a positive integer")
     for key, value in {
         "lidar": config.offsets_s.lidar,
         "radar": config.offsets_s.radar,
@@ -129,8 +143,6 @@ def _validate(config: Config) -> None:
         not _finite(value) or value <= 0 for value in config.radar.sigma
     ):
         raise ConfigError("radar.sigma must contain four finite positive values")
-    if type(detect.min_points) is not int or detect.min_points < 1:
-        raise ConfigError("detect.min_points must be a positive integer")
 
 
 def load_config(path: Path = Path("athena.toml")) -> Config:
@@ -158,7 +170,10 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
             OffsetsConfig(**settings["offsets_s"]),
             RadarConfig(**settings["radar"]),
             CameraConfig(**settings["camera"]),
-            DetectConfig(**settings["detect"]),
+            {
+                sensor: DetectConfig(**section)
+                for sensor, section in settings["detect"].items()
+            },
             AlignConfig(**settings["align"]),
             MetricsConfig(**settings["metrics"]),
         )

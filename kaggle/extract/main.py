@@ -300,18 +300,23 @@ def detections(t: np.ndarray, paths: list[Path], calib_end: float, detect):
 
 
 def fit_extrinsic(
-    stream, gt_t: np.ndarray, gt_p: np.ndarray, calib_end: float, inlier_m: float
+    stream, gt_t: np.ndarray, gt_p: np.ndarray, calib_end: float, align
 ) -> dict[str, object]:
-    from athena.align import robust_umeyama
+    from athena.align import interpolate, robust_umeyama, time_offset
 
     frame = np.repeat(np.arange(len(stream.t)), np.diff(stream.offsets))
     times = stream.t[frame]
     keep = (times >= gt_t[0]) & (times < calib_end)
-    target = np.stack(
-        [np.interp(times[keep], gt_t, gt_p[:, axis]) for axis in range(3)], axis=1
+    source, frame, times = stream.z[keep], frame[keep], times[keep]
+    _, _, inliers = robust_umeyama(
+        source, interpolate(gt_t, gt_p, times), frame, align.inlier_m
     )
-    source = stream.z[keep]
-    R, t, inliers = robust_umeyama(source, target, frame[keep], inlier_m)
+    # GT time = sensor time + δ; the clock offset between the bags is fitted on the same pairs.
+    delta = time_offset(
+        source[inliers], times[inliers], gt_t, gt_p, align.offset_bound_s
+    )
+    target = interpolate(gt_t, gt_p, times + delta)
+    R, t, inliers = robust_umeyama(source, target, frame, align.inlier_m)
     residual = np.linalg.norm(source[inliers] @ R.T + t - target[inliers], axis=1)
     # The fit maps sensor points into W, and B is W (ADR-024), so T_SB is its inverse.
     T_SB = np.eye(4)
@@ -321,9 +326,11 @@ def fit_extrinsic(
         "source": {
             "method": "robust Umeyama to interpolated Leica GT (ADR-021)",
             "window_s": [float(gt_t[0]), calib_end],
+            "time_offset_s": delta,
             "inlier_frames": len(inliers),
-            "candidate_frames": len(np.unique(frame[keep])),
+            "candidate_frames": len(np.unique(frame)),
             "rms_residual_m": float(np.sqrt(np.mean(residual**2))),
+            "median_residual_m": float(np.median(residual)),
         },
     }
 
@@ -406,15 +413,22 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
     report: dict[str, object] = {"revision": revision, "gt_samples": len(gt_t)}
     for sensor, folder in (("lidar", "lidar_360"), ("radar", "radar_enhance_pcl")):
         stream = detections(
-            *timed_paths(directory / SEQUENCE / folder), calib_end, config.detect
+            *timed_paths(directory / SEQUENCE / folder),
+            calib_end,
+            config.detect[sensor],
         )
         write_stream(streams / f"{sensor}.npz", stream)
-        fit = fit_extrinsic(stream, gt_t, gt_p, calib_end, config.align.inlier_m)
-        calib[sensor] = fit
+        if sensor == "lidar":
+            calib[sensor] = fit_extrinsic(stream, gt_t, gt_p, calib_end, config.align)
+        else:
+            calib[sensor] = {
+                "T_SB": None,
+                "source": {"status": "unresolved: no verified fit (ADR-025)"},
+            }
         report[sensor] = {
             "frames": len(stream.t),
             "detections": len(stream.z),
-            "fit": fit["source"],
+            "fit": calib[sensor]["source"],
         }
     (streams / "calib.json").write_text(json.dumps(calib, indent=2) + "\n")
 

@@ -1,7 +1,7 @@
 # STATUS
 
-**Updated:** 2026-12-13
-**Milestone:** M2 extraction with fitted extrinsics (ADR-021). M4's synthetic criterion passed on `main` (ADR-022).
+**Updated:** 2026-12-14
+**Milestone:** M2 with a precise LiDAR extrinsic and LiDAR-only fusion (ADR-025). M4's synthetic criterion passed on `main` (ADR-022).
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -23,12 +23,13 @@
 - M4 adds `athena/tracker.py`, with tests for outlier gating, monotonic IDs, deletion of tentative tracks, pixel-only non-initiation, and the TRD §8 synthetic bounds on seed 3. The simulator drops pixel detections outside the camera's view (ADR-023). Locally, pytest reported `19 passed, 1 warning in 7.22s`, and [M4 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129130613) succeeded on `main`.
 - `main` (M3 and M4) is merged into `m2-extract`.
 - M2 acceptance passed in the [extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129822450): `pytest -m data` reported `1 passed, 24 deselected in 5.22s`, and the private streams total 5,615,522 bytes. DATA §4 records the evidence. The extrinsic fits are provisional: LiDAR has 186 of 509 inlier frames with a 0.540 m RMS residual, and radar has 196 of 334 with 0.531 m. The reports are in `runs/20261213T154708Z-m2-extract/`.
+- The owner asked for more precision. On a local copy of the pinned revision, a time-shifted GT null showed that the first LiDAR fit was chance. Per-sensor detector settings (ADR-026) and the TRD §7 offset search give an RMS of 0.062 m, with 95% bootstrap bounds of 0.62° and 4.1 cm. Radar has no verified fit, and the owner chose LiDAR-only fusion for Mavic3 (ADR-025). Evidence: `runs/20261213T185454Z-extrinsic-diagnostics/`. LiDAR has detections in 27% of calib frames and 48% of eval frames.
 - ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
 - The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
 ## Next
 
-- Improve the provisional extrinsic fit on the calib split. Look at LiDAR clutter first (about 53 detections per frame suggests the background model leaks), then search the time offset per TRD §7, and record each change in the tuning log.
+- Dispatch `extract` on `m2-extract` and confirm that Kaggle reproduces the local LiDAR fit, then update DATA §4 with the run link.
 - Merge `m2-extract` into `main` once the owner accepts M2.
 - After the M2 streams exist: `athena track`, the run directory and `viz.py`, then the real-data M4 criterion (`--sensors lidar`).
 
@@ -43,3 +44,8 @@ The [M2 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/4912444
 ## Tuning log
 
 *(Write each parameter change here with its run id and the calib-split metric that justified it.)*
+
+| Change | Run | Calib-split evidence |
+|---|---|---|
+| `detect.lidar.static_frac` 0.6 → 0.05 (ADR-026) | `runs/20261213T185454Z-extrinsic-diagnostics/` | LiDAR clusters per frame dropped from a median of 52 to 0. The fit went from 186 inliers with a 0.466 m median residual, indistinguishable from the time-shifted null (114–314), to 93 inliers with 0.070 m against a null of 24–28. |
+| LiDAR extrinsic fit gains the TRD §7 time-offset search (`align.offset_bound_s = 0.5`) | `runs/20261213T185454Z-extrinsic-diagnostics/` | A sharp RMS minimum at δ ≈ −0.06 s. A local pipeline run gave δ = −0.052 s, an RMS of 0.062 m and a median of 0.054 m. |

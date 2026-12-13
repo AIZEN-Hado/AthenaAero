@@ -96,6 +96,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* ADR-021 fits each sensor directly to Leica, and no camera extrinsic exists to define the camera frame. Using `W` as `B` turns each fit into `T_SB` without chaining transforms. The TRD §7 rig-to-Leica fit then checks for a near-identity transform and reports its residual.
 - *Cost:* the camera extrinsic is still needed before pixel updates (M6/M7). The evaluation frame is no longer independent of the extrinsic fit, but that fit uses only the calib split.
 
+**ADR-025: Fuse only LiDAR on Mavic3 until a verified radar extrinsic exists.**
+- *Why:* the owner chose this on 2026-12-14. On the calib split, no radar setting gave a verified fit. Real inliers (about 197) barely beat a time-shifted GT null (114–138). The radar-to-LiDAR transform came out at 22–127° and 0.2–6.5 m, against the expected 120° and a few centimetres for a parallel mount. Under the parallel-mount prior, no radar cluster fell within 0.6 m of the drone position the LiDAR fit predicts. The drone is never within 7 m of the rig in the eval split. Evidence: `runs/20261213T185454Z-extrinsic-diagnostics/`.
+- *Cost:* `calib.json` stores `radar.T_SB = null`, and the radar, `lidar+radar` and camera-fusion ablations wait for a verified radar extrinsic. `radar.npz` is still extracted.
+
+**ADR-026: Give each sensor its own detector settings (`[detect.lidar]`, `[detect.radar]`).**
+- *Why:* the Mid360's non-repetitive pattern hits a static voxel in only a few frames. At `static_frac = 0.6` the LiDAR background leaked about 52 clusters per frame, and its extrinsic fit was indistinguishable from chance. LiDAR needs 0.05, but 0.05 leaves radar detections in only 8 calib frames.
+- *Cost:* there are two sections to tune and record, both on the calib split.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

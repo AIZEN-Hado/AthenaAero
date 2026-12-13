@@ -3,7 +3,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from scipy.spatial.transform import Rotation
 
-from athena.align import robust_umeyama, umeyama
+from athena.align import interpolate, robust_umeyama, time_offset, umeyama
 
 
 @given(st.integers(0, 2**32 - 1))
@@ -33,3 +33,15 @@ def test_robust_umeyama_ignores_clutter_and_keeps_one_pair_per_frame() -> None:
     assert np.array_equal(np.sort(inliers), np.arange(60))
     np.testing.assert_allclose(R_fit, R, atol=0.01)
     np.testing.assert_allclose(t_fit, t, atol=0.05)
+
+
+def test_time_offset_recovers_an_injected_offset() -> None:
+    rng = np.random.default_rng(2)
+    gt_t = np.arange(0, 60, 0.2)
+    gt_p = np.c_[10 * np.cos(gt_t / 7), 8 * np.sin(gt_t / 5), 3 + np.sin(gt_t / 3)]
+    R = Rotation.random(random_state=rng).as_matrix()
+    t = np.array([1.0, -2.0, 0.5])
+    times = np.arange(5, 55, 0.1)
+    truth = interpolate(gt_t, gt_p, times + 0.13)
+    source = (truth - t) @ R + rng.normal(scale=0.02, size=truth.shape)
+    assert abs(time_offset(source, times, gt_t, gt_p, 0.5) - 0.13) < 0.01
