@@ -7,6 +7,7 @@ import sys
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
+from traceback import extract_tb
 from typing import BinaryIO
 
 import numpy as np
@@ -264,6 +265,7 @@ def main() -> None:
     summary = Path("/kaggle/working/summary")
     summary.mkdir(parents=True, exist_ok=True)
     status = "error"
+    failure: dict[str, object] | None = None
     try:
         subprocess.run(
             [
@@ -294,6 +296,15 @@ def main() -> None:
             json.dumps(inventory, indent=2, default=str) + "\n"
         )
         status = "complete"
+    except Exception as error:
+        failure = {
+            "type": type(error).__name__,
+            "locations": [
+                f"{Path(frame.filename).name}:{frame.lineno} in {frame.name}"
+                for frame in extract_tb(error.__traceback__)[-5:]
+            ],
+        }
+        raise
     finally:
         run = {
             "job": "extract",
@@ -302,6 +313,8 @@ def main() -> None:
             "end": datetime.now(UTC).isoformat(),
             "status": status,
         }
+        if failure is not None:
+            run["failure"] = failure
         (summary / "run.json").write_text(json.dumps(run, indent=2) + "\n")
 
 
