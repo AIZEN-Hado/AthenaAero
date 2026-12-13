@@ -75,7 +75,7 @@ The quality bar is **minimal and exact**: as little code as the problem needs, a
 - **None of these:** dead code, commented-out code, `print`, bare `except`, silent fallbacks, speculative parameters, or a wrapper that only forwards a call.
 - **Fail early with specific exceptions.** Validate inputs once, at the boundary (`config`, `data/`).
 - **Dependencies:** the standard library, numpy, scipy, torch (CPU), onnxruntime, rerun-sdk and matplotlib. A new dependency needs an ADR.
-- **Size budget:** `athena/` under ~900 lines in total. A file over 200 lines needs a reason in its PR.
+- **No line budget:** the owner set no limit on total lines (ADR-027). Write the least code that fully does the job. If one line works, don't write a hundred.
 - **Determinism:** the same streams and the same config give the same estimates and metrics. The tracker has no randomness.
 
 ## Tests

@@ -2,16 +2,40 @@ import argparse
 import json
 import shutil
 import sys
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import torch
+from scipy.linalg import block_diag
 
+from athena.align import interpolate, robust_umeyama, time_offset
 from athena.config import load_config
-from athena.data.streams import Stream, read_stream, scans
+from athena.data.streams import Stream, read_ground_truth, read_stream, scans
+from athena.metrics import evaluate
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
+from athena.types import Scan
+
+
+def _timed(
+    source: Iterable[Scan], scan_t: list[float], seconds: list[float]
+) -> Iterator[Scan]:
+    # The tracker processes a scan between this yield and its next request.
+    for scan in source:
+        start = perf_counter()
+        yield scan
+        seconds.append(perf_counter() - start)
+        scan_t.append(scan[0])
+
+
+def _ground_truth(run_directory: Path) -> tuple[np.ndarray, np.ndarray, float]:
+    sequence = json.loads((run_directory / "run.json").read_text())["seq"]
+    gt_t, gt_p = read_ground_truth(Path("data/streams") / sequence / "gt.npz")
+    fraction = load_config(run_directory / "config.toml").split.calib_fraction
+    return gt_t, gt_p, float(gt_t[0] + fraction * (gt_t[-1] - gt_t[0]))
 
 
 def track(sequence: str, sensors: list[str], name: str) -> Path:
@@ -33,11 +57,20 @@ def track(sequence: str, sensors: list[str], name: str) -> Path:
         offsets_s[sensor] = calib[sensor]["source"]["time_offset_s"] + getattr(
             config.offsets_s, sensor
         )
-    estimates = run(scans(streams, offsets_s), models, config.tracker)
+    scan_t: list[float] = []
+    seconds: list[float] = []
+    started = perf_counter()
+    estimates = run(
+        _timed(scans(streams, offsets_s), scan_t, seconds), models, config.tracker
+    )
+    wall_s = perf_counter() - started
 
     run_directory = Path("runs") / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{name}"
     run_directory.mkdir(parents=True)
     shutil.copy("athena.toml", run_directory / "config.toml")
+    (run_directory / "run.json").write_text(
+        json.dumps({"seq": sequence, "sensors": sensors})
+    )
     np.savez_compressed(
         run_directory / "estimates.npz",
         t=np.array([t for t, _, _, _ in estimates]),
@@ -46,8 +79,81 @@ def track(sequence: str, sensors: list[str], name: str) -> Path:
         ),
         x=np.array([x.numpy() for _, _, x, _ in estimates]).reshape(-1, 6),
         P=np.array([P.numpy() for _, _, _, P in estimates]).reshape(-1, 6, 6),
+        scan_t=np.array(scan_t),
     )
+    latency_ms = 1000 * np.array(seconds)
+    latency = {
+        "p50_ms": float(np.percentile(latency_ms, 50)),
+        "p99_ms": float(np.percentile(latency_ms, 99)),
+        "max_ms": float(latency_ms.max()),
+        "realtime_factor": (scan_t[-1] - scan_t[0]) / wall_s,
+    }
+    (run_directory / "latency.json").write_text(json.dumps(latency, indent=2) + "\n")
     return run_directory
+
+
+def align(run_directory: Path) -> Path:
+    """Check `T_WB` on confirmed calib-split estimates (TRD §7, ADR-024)."""
+    gt_t, gt_p, calib_end = _ground_truth(run_directory)
+    settings = load_config(run_directory / "config.toml").align
+    estimates = np.load(run_directory / "estimates.npz")
+    keep = estimates["t"] < calib_end
+    t, p = estimates["t"][keep], estimates["x"][keep, :3]
+    frame = np.unique(t, return_inverse=True)[1]
+    target = interpolate(gt_t, gt_p, t)
+    _, _, inliers = robust_umeyama(p, target, frame, settings.inlier_m)
+    identity: np.ndarray = np.linalg.norm(p[inliers] - target[inliers], axis=1)
+    delta = time_offset(p[inliers], t[inliers], gt_t, gt_p, settings.offset_bound_s)
+    target = interpolate(gt_t, gt_p, t + delta)
+    R, translation, fit_inliers = robust_umeyama(p, target, frame, settings.inlier_m)
+    fit: np.ndarray = np.linalg.norm(
+        p[fit_inliers] @ R.T + translation - target[fit_inliers], axis=1
+    )
+    # B is W (ADR-024), so eval uses the identity; a free refit over the short calib path is ill-conditioned.
+    result = {
+        "R": np.eye(3).tolist(),
+        "t": [0.0, 0.0, 0.0],
+        "delta_s": 0.0,
+        "window_s": [float(gt_t[0]), calib_end],
+        "inliers": len(inliers),
+        "rms_residual_m": float(np.sqrt(np.mean(identity**2))),
+        "check_fit": {
+            "R": R.tolist(),
+            "t": translation.tolist(),
+            "delta_s": delta,
+            "inliers": len(fit_inliers),
+            "rms_residual_m": float(np.sqrt(np.mean(fit**2))),
+        },
+    }
+    path = run_directory / "align.json"
+    path.write_text(json.dumps(result, indent=2) + "\n")
+    return path
+
+
+def evaluate_run(run_directory: Path) -> Path:
+    """Write TRD §8 metrics on the eval split after the run's alignment."""
+    gt_t, gt_p, calib_end = _ground_truth(run_directory)
+    metrics_config = load_config(run_directory / "config.toml").metrics
+    alignment = json.loads((run_directory / "align.json").read_text())
+    R, translation = np.array(alignment["R"]), np.array(alignment["t"])
+    estimates = np.load(run_directory / "estimates.npz")
+    rotation = block_diag(R, R)
+    metrics = evaluate(
+        estimates["t"] + alignment["delta_s"],
+        estimates["track_id"],
+        estimates["x"] @ rotation.T + np.r_[translation, np.zeros(3)],
+        rotation @ estimates["P"] @ rotation.T,
+        estimates["scan_t"] + alignment["delta_s"],
+        gt_t,
+        gt_p,
+        calib_end,
+        metrics_config.d_cov,
+        metrics_config.d_match,
+    )
+    metrics |= json.loads((run_directory / "latency.json").read_text())
+    path = run_directory / "metrics.json"
+    path.write_text(json.dumps(metrics, indent=2) + "\n")
+    return path
 
 
 def main(arguments: list[str] | None = None) -> None:
@@ -59,6 +165,14 @@ def main(arguments: list[str] | None = None) -> None:
         "--sensors", required=True, type=lambda value: value.split(",")
     )
     track_parser.add_argument("--name", default="run")
+    for command in ("align", "eval"):
+        commands.add_parser(command).add_argument("run_directory", type=Path)
     options = parser.parse_args(arguments)
-    # TRD §12: the run path is the last line of output.
-    sys.stdout.write(f"{track(options.seq, options.sensors, options.name)}\n")
+    if options.command == "track":
+        path = track(options.seq, options.sensors, options.name)
+    elif options.command == "align":
+        path = align(options.run_directory)
+    else:
+        path = evaluate_run(options.run_directory)
+    # TRD §12: the output path is the last line.
+    sys.stdout.write(f"{path}\n")

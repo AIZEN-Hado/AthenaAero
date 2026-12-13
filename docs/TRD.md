@@ -111,8 +111,9 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 
 **Run output** `runs/<UTC-timestamp>-<name>/`:
 - `config.toml`: the resolved configuration
-- `estimates.npz`: `t, track_id, x (K,6), P (K,6,6)`
-- `align.json`: `R, t, δ`, fit window, residual
+- `run.json`: the sequence and sensors
+- `estimates.npz`: `t, track_id, x (K,6), P (K,6,6)`, and `scan_t` with every processed scan time
+- `align.json`: `R, t, δ`, fit window and residual. With `B = W` (ADR-024) it keeps the identity and stores the free refit under `check_fit`.
 - `metrics.json`, `latency.json`
 - `plots/*.png`
 - `replay.rrd`
@@ -127,6 +128,7 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 3. For fixed `δ`, `(R, t)` is the closed-form Umeyama solution without scale.
 4. Search `δ` with `scipy.optimize.minimize_scalar` (bounded, ±0.5 s).
 5. The same `T_WB` and `δ` are used for every ablation.
+6. With `B = W` (ADR-024), `T_WB` is the identity, and this fit only checks it. Over a short, near-linear calib path, a free refit can trade rotation for translation: on the simulator it added a 0.56 m shift.
 
 **Sensor clock offset.**
 1. Take one sensor `s` (radar) and a reference set of sensors whose clocks are trusted. DATA §3 says the LiDAR, camera and Leica share a time reference.
@@ -143,7 +145,7 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 | Metric | Definition |
 |---|---|
 | RMSE | `sqrt(mean ‖p̂_k − g(t_k)‖²)` over estimates of the track matched to GT |
-| Coverage | Fraction of GT samples where a confirmed track lies within `d_cov` (2 m) |
+| Coverage | Fraction of eval scan times where a confirmed track lies within `d_cov` (2 m) of GT interpolated to that time. Scan times separate "no confirmed track" from "no scan". |
 | ID switches | Number of changes in the ID of the matched track. The match is the nearest confirmed track within `d_match` (3 m) |
 | False tracks / min | Confirmed tracks never within `d_match` of GT, per minute of eval time |
 | Time to confirm | First confirmation time minus the start of the sequence |

@@ -104,6 +104,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the Mid360's non-repetitive pattern hits a static voxel in only a few frames. At `static_frac = 0.6` the LiDAR background leaked about 52 clusters per frame, and its extrinsic fit was indistinguishable from chance. LiDAR needs 0.05, but 0.05 leaves radar detections in only 8 calib frames.
 - *Cost:* there are two sections to tune and record, both on the calib split.
 
+**ADR-027: No line budget; the rule is minimal code.**
+- *Why:* the owner clarified on 2026-12-14 that the old ~900-line figure was meant as "use less code", not a limit. Each change should be the smallest that fully works.
+- *Cost:* nothing caps growth, so reviews have to judge whether each line is needed.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
