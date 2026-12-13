@@ -1,0 +1,159 @@
+import math
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class TrackerConfig:
+    q: float
+    gate_prob: float
+    confirm: tuple[int, int]
+    delete_after_s: float
+    p_max: float
+    sigma_v0: float
+
+
+@dataclass(frozen=True, slots=True)
+class SplitConfig:
+    calib_fraction: float
+
+
+@dataclass(frozen=True, slots=True)
+class OffsetsConfig:
+    lidar: float
+    radar: float
+    camera: float
+
+
+@dataclass(frozen=True, slots=True)
+class RadarConfig:
+    sigma: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class CameraConfig:
+    kappa: float
+    score_min: float
+
+
+@dataclass(frozen=True, slots=True)
+class DetectConfig:
+    voxel_m: float
+    static_frac: float
+    cluster_radius_m: float
+    min_points: int
+    sigma_floor_m: float
+
+
+@dataclass(frozen=True, slots=True)
+class MetricsConfig:
+    d_cov: float
+    d_match: float
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    tracker: TrackerConfig
+    split: SplitConfig
+    offsets_s: OffsetsConfig
+    radar: RadarConfig
+    camera: CameraConfig
+    detect: DetectConfig
+    metrics: MetricsConfig
+
+
+def _finite(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _validate(config: Config) -> None:
+    tracker, detect = config.tracker, config.detect
+    positive = {
+        "tracker.delete_after_s": tracker.delete_after_s,
+        "tracker.p_max": tracker.p_max,
+        "tracker.sigma_v0": tracker.sigma_v0,
+        "camera.kappa": config.camera.kappa,
+        "detect.voxel_m": detect.voxel_m,
+        "detect.cluster_radius_m": detect.cluster_radius_m,
+        "detect.sigma_floor_m": detect.sigma_floor_m,
+        "metrics.d_cov": config.metrics.d_cov,
+        "metrics.d_match": config.metrics.d_match,
+    }
+    for key, value in positive.items():
+        if not _finite(value) or value <= 0:
+            raise ConfigError(f"{key} must be finite and positive")
+    if not _finite(tracker.q) or tracker.q < 0:
+        raise ConfigError("tracker.q must be finite and nonnegative")
+    for key, value in {
+        "tracker.gate_prob": tracker.gate_prob,
+        "split.calib_fraction": config.split.calib_fraction,
+    }.items():
+        if not _finite(value) or not 0 < value < 1:
+            raise ConfigError(f"{key} must be between zero and one, exclusive")
+    for key, value in {
+        "camera.score_min": config.camera.score_min,
+        "detect.static_frac": detect.static_frac,
+    }.items():
+        if not _finite(value) or not 0 <= value <= 1:
+            raise ConfigError(f"{key} must be between zero and one, inclusive")
+    for key, value in {
+        "lidar": config.offsets_s.lidar,
+        "radar": config.offsets_s.radar,
+        "camera": config.offsets_s.camera,
+    }.items():
+        if not _finite(value):
+            raise ConfigError(f"offsets_s.{key} must be finite")
+    if (
+        len(tracker.confirm) != 2
+        or any(type(value) is not int for value in tracker.confirm)
+        or not 0 < tracker.confirm[0] <= tracker.confirm[1]
+    ):
+        raise ConfigError("tracker.confirm must contain integers satisfying 0 < M <= N")
+    if len(config.radar.sigma) != 4 or any(
+        not _finite(value) or value <= 0 for value in config.radar.sigma
+    ):
+        raise ConfigError("radar.sigma must contain four finite positive values")
+    if type(detect.min_points) is not int or detect.min_points < 1:
+        raise ConfigError("detect.min_points must be a positive integer")
+
+
+def load_config(path: Path = Path("athena.toml")) -> Config:
+    try:
+        with path.open("rb") as source:
+            settings = tomllib.load(source)
+        if settings.keys() != {
+            "tracker",
+            "split",
+            "offsets_s",
+            "radar",
+            "camera",
+            "detect",
+            "metrics",
+        }:
+            raise ConfigError(
+                "Expected tracker, split, offsets_s, radar, camera, detect and metrics sections"
+            )
+        settings["tracker"]["confirm"] = tuple(settings["tracker"]["confirm"])
+        settings["radar"]["sigma"] = tuple(settings["radar"]["sigma"])
+        config = Config(
+            TrackerConfig(**settings["tracker"]),
+            SplitConfig(**settings["split"]),
+            OffsetsConfig(**settings["offsets_s"]),
+            RadarConfig(**settings["radar"]),
+            CameraConfig(**settings["camera"]),
+            DetectConfig(**settings["detect"]),
+            MetricsConfig(**settings["metrics"]),
+        )
+        _validate(config)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ConfigError(f"{path}: {error}") from error
+    return config

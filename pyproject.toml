@@ -43,6 +43,8 @@ exclude = ["*.md"]
 include = ["athena"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
 
 [tool.pytest.ini_options]
 markers = ["data: requires real measurement streams under data/streams/"]

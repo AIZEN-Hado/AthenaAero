@@ -60,6 +60,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the first submitted Kaggle GPU probe ran on Python 3.13.16, which the package constraint in ADR-013 excluded. The development environment, CI and Python syntax target use 3.11. [Kaggle probe run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120661612)
 - *Cost:* the lockfile also resolves dependencies for Python 3.13.
 
+**ADR-016: Use the milestone ownership and scheduled overlaps in PLAN.**
+- *Why:* the owner approved following the plan. M2 establishes the source files, schema and calibration. Q5 needs the M6 clock-offset experiment, and Q6 needs the M7 detector input check.
+- *Cost:* the M2 inventory leaves Q5 and Q6 open for those experiments. M3 may overlap the Kaggle wait, and M4 depends on successful M2 and M3 runs.
+
+**ADR-020: Generate the synthetic trajectory from the CV process in TRD §2.**
+- *Why:* the seeded simulator samples the position and velocity increments jointly so they have the covariance used by the filter. It generates the TRD §8 sensor rates and adds one clutter measurement to one scan in twenty for each sensor.
+- *Cost:* simulator geometry and noise settings describe the synthetic scenario. Real calibration and detector settings are fitted on the Mavic3 calibration split.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
@@ -68,7 +76,7 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
 | OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | Yes. Verified dispatch, watch and artifact download in [run 49115159056](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056). |
 | OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | open |
-| OQ-5 | DATA §3 Q1–Q7 | M2 | open |
-| OQ-6 | AGENTS.md requires completing each milestone before starting the next. PLAN §1 schedules M3 during the M2 Kaggle wait, and PLAN §2 shows the same overlap. Which sequencing rule applies? | Owner | open |
-| OQ-7 | DATA §3 and OQ-5 assign Q1–Q7 to M2. PLAN §1 limits the M2 inventory to Q1–Q4 and Q7, schedules the Q5 clock-offset measurement in M6, and schedules the Q6 camera-label work in M7. Which milestone owns each answer? | Owner | open |
+| OQ-5 | DATA §3 Q1–Q7 | M2, M6 and M7 | open |
+| OQ-6 | Which milestone sequencing rule applies? | Owner | Follow PLAN's scheduled overlaps (ADR-016). |
+| OQ-7 | Which milestone owns each discovery question? | Owner | M2 owns Q1–Q4 and Q7, M6 owns Q5, and M7 owns Q6 (ADR-016). |
 | OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |
