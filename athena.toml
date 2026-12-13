@@ -28,6 +28,9 @@ cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.05
 
+[align]
+inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
+
 [metrics]
 d_cov = 2.0
 d_match = 3.0

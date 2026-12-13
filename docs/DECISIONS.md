@@ -92,6 +92,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the CV random walk can carry the target behind the camera. At x_s.z = −ξ, Mei's projection is singular, and an update there collapsed the position covariance on seed 1, with NEES about 1.6e7. A detector reports only rays with x_s.z > −ξ that land on the sensor.
 - *Cost:* the camera rate drops below 20 Hz whenever the target is out of view. On seed 7 that removes 53 of 240 pixel scans.
 
+**ADR-024: Track Mavic3 in the Leica frame (`B = W`), which supersedes ADR-002's camera frame for this sequence.**
+- *Why:* ADR-021 fits each sensor directly to Leica, and no camera extrinsic exists to define the camera frame. Using `W` as `B` turns each fit into `T_SB` without chaining transforms. The TRD §7 rig-to-Leica fit then checks for a near-identity transform and reports its residual.
+- *Cost:* the camera extrinsic is still needed before pixel updates (M6/M7). The evaluation frame is no longer independent of the extrinsic fit, but that fit uses only the calib split.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

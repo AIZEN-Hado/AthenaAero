@@ -22,10 +22,12 @@
 - The owner resolved OQ-9: fit the Mavic3 sensor extrinsics on the calib split (ADR-021). The owner also approved starting M4's synthetic criterion before M2 finishes (ADR-022).
 - M4 adds `athena/tracker.py`, with tests for outlier gating, monotonic IDs, deletion of tentative tracks, pixel-only non-initiation, and the TRD §8 synthetic bounds on seed 3. The simulator drops pixel detections outside the camera's view (ADR-023). Locally, pytest reported `19 passed, 1 warning in 7.22s`, and [M4 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129130613) succeeded on `main`.
 - `main` (M3 and M4) is merged into `m2-extract`.
+- ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
+- The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
 ## Next
 
-- Implement the ADR-021 extrinsic fit, the private Mavic3 stream extraction and `calib.json`, then run the real-data tests and verify the output size.
+- Dispatch `extract` on `m2-extract`, check the fit residuals and inlier counts in `extract.json`, and record them in DATA §4.
 - After the M2 streams exist: `athena track`, the run directory and `viz.py`, then the real-data M4 criterion (`--sensors lidar`).
 
 ## Results so far

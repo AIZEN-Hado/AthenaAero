@@ -120,12 +120,32 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
-        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(inventory|run)\.json$'
+        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(inventory|extract|run)\.json$'
       - name: Verify discovery report
         if: ${{ inputs.job == 'extract' }}
         run: |
           jq -e --arg sha "$GITHUB_SHA" '.job == "extract" and .sha == $sha and .status == "complete"' out/summary/run.json >/dev/null
           jq -e '.repo_id and .revision and .groups' out/summary/inventory.json >/dev/null
+      - name: Download streams into the temporary workspace
+        if: ${{ inputs.job == 'extract' }}
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: ${{ steps.push.outputs.kernel }}
+        run: |
+          kaggle kernels output "$KERNEL" -p data/ --file-pattern '^streams/'
+          bytes=$(du -sb data/streams | cut -f1)
+          echo "Streams output: $bytes bytes" | tee -a out/bridge.log
+          (( bytes < 200 * 1000 * 1000 ))
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: ${{ inputs.job == 'extract' }}
+        with:
+          python-version: "3.11"
+          version: "0.11.21"
+      - name: Validate streams
+        if: ${{ inputs.job == 'extract' }}
+        run: |
+          uv sync --locked
+          uv run pytest -q -m data | tee -a out/bridge.log
       - name: Upload probe report and logs
         if: ${{ always() && inputs.job == 'probe' }}
         uses: actions/upload-artifact@v7.0.2
@@ -143,6 +163,7 @@ jobs:
           name: inventory
           path: |
             out/summary/inventory.json
+            out/summary/extract.json
             out/summary/run.json
             out/bridge.log
           retention-days: 7

@@ -6,7 +6,7 @@ The code follows this document's notation and contracts. If the code and this do
 
 | Symbol | Meaning |
 |---|---|
-| `B` | Rig (body) frame. Fixed, because the sensor rig is static. **Tracking happens in `B`.** By default `B` is the left-camera frame (ADR-002). |
+| `B` | Rig (body) frame. Fixed, because the sensor rig is static. **Tracking happens in `B`.** For Mavic3, `B` is `W`, because each sensor's extrinsic is fitted directly to Leica (ADR-024). |
 | `S` | A sensor frame: `lidar`, `radar` or `cam`. `T_SB` maps points in `B` to `S`. |
 | `W` | Leica ground-truth frame. `T_WB` is estimated, not given (DATA §3). |
 | units | Metres, seconds, radians, m/s. Pixels only for camera measurements. |
@@ -107,7 +107,7 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 
 **Ground truth** `data/streams/<seq>/gt.npz`: `t` (N,) f8, `p` (N, 3) f8 in `W`.
 
-**Calibration** `data/streams/<seq>/calib.json`: `T_SB` for each sensor as a 4×4 matrix, and the camera intrinsics `{xi, fx, fy, cx, cy, k1, k2, p1, p2, width, height}`. Each entry records where it came from (file and field).
+**Calibration** `data/streams/<seq>/calib.json`: `T_SB` for each sensor as a 4×4 matrix, and the camera intrinsics `{xi, fx, fy, cx, cy, k1, k2, p1, p2, width, height}`. Each entry records where it came from (file and field). A fitted `T_SB` instead records the calib-split window, the inlier frame count, the candidate frame count and the RMS residual (ADR-021).
 
 **Run output** `runs/<UTC-timestamp>-<name>/`:
 - `config.toml`: the resolved configuration
@@ -223,6 +223,9 @@ static_frac = 0.6
 cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.05
+
+[align]
+inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
 
 [metrics]
 d_cov = 2.0

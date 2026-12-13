@@ -257,6 +257,177 @@ def discover(directory: Path) -> dict[str, object]:
     }
 
 
+SEQUENCE = "V1/filesystem_format/Mavic3"
+LEFT_CAMERA = "calibration/fisheye/left/we_want_rgb-camchain.yaml"
+
+
+def timed_paths(folder: Path) -> tuple[np.ndarray, list[Path]]:
+    paths = sorted(folder.glob("*.npy"), key=lambda path: float(path.stem))
+    return np.array([float(path.stem) for path in paths]), paths
+
+
+def load_points(path: Path) -> np.ndarray:
+    points = np.load(path, allow_pickle=False)
+    return points[np.isfinite(points).all(axis=1)]
+
+
+def detections(t: np.ndarray, paths: list[Path], calib_end: float, detect):
+    from athena.data.detect import cluster_positions, foreground, static_voxels
+    from athena.data.streams import Stream
+
+    static = static_voxels(
+        (load_points(path) for path, time in zip(paths, t) if time < calib_end),
+        detect.voxel_m,
+        detect.static_frac,
+    )
+    clusters = [
+        cluster_positions(
+            foreground(load_points(path), static, detect.voxel_m),
+            detect.cluster_radius_m,
+            detect.min_points,
+            detect.sigma_floor_m,
+        )
+        for path in paths
+    ]
+    counts = [len(z) for z, _ in clusters]
+    return Stream(
+        t,
+        np.concatenate(([0], np.cumsum(counts))).astype(np.int64),
+        np.concatenate([z for z, _ in clusters]),
+        np.concatenate([R for _, R in clusters]),
+        "pos3",
+    )
+
+
+def fit_extrinsic(
+    stream, gt_t: np.ndarray, gt_p: np.ndarray, calib_end: float, inlier_m: float
+) -> dict[str, object]:
+    from athena.align import robust_umeyama
+
+    frame = np.repeat(np.arange(len(stream.t)), np.diff(stream.offsets))
+    times = stream.t[frame]
+    keep = (times >= gt_t[0]) & (times < calib_end)
+    target = np.stack(
+        [np.interp(times[keep], gt_t, gt_p[:, axis]) for axis in range(3)], axis=1
+    )
+    source = stream.z[keep]
+    R, t, inliers = robust_umeyama(source, target, frame[keep], inlier_m)
+    residual = np.linalg.norm(source[inliers] @ R.T + t - target[inliers], axis=1)
+    # The fit maps sensor points into W, and B is W (ADR-024), so T_SB is its inverse.
+    T_SB = np.eye(4)
+    T_SB[:3, :3], T_SB[:3, 3] = R.T, -R.T @ t
+    return {
+        "T_SB": T_SB.tolist(),
+        "source": {
+            "method": "robust Umeyama to interpolated Leica GT (ADR-021)",
+            "window_s": [float(gt_t[0]), calib_end],
+            "inlier_frames": len(inliers),
+            "candidate_frames": len(np.unique(frame[keep])),
+            "rms_residual_m": float(np.sqrt(np.mean(residual**2))),
+        },
+    }
+
+
+def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
+    import shutil
+    from urllib.request import urlopen
+
+    from huggingface_hub import HfApi, snapshot_download
+    from yaml import safe_load
+
+    from athena.config import load_config
+    from athena.data.streams import read_ground_truth, write_stream
+
+    config_path = directory / "athena.toml"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    with urlopen(
+        f"https://raw.githubusercontent.com/AIZEN-Hado/athenaaero/{sha}/athena.toml"
+    ) as source:
+        config_path.write_bytes(source.read())
+    config = load_config(config_path)
+
+    repo_id = "Yuan-Shenghai/MMAUD"
+    api = HfApi()
+    revision = api.dataset_info(repo_id, token=False).sha
+    images = sorted(
+        path
+        for path in api.list_repo_files(
+            repo_id, repo_type="dataset", revision=revision, token=False
+        )
+        if path.startswith(f"{SEQUENCE}/image/")
+    )
+    samples = [
+        images[index] for index in np.linspace(0, len(images) - 1, 20, dtype=int)
+    ]
+    snapshot_download(
+        repo_id=repo_id,
+        repo_type="dataset",
+        revision=revision,
+        allow_patterns=[
+            f"{SEQUENCE}/{folder}/*"
+            for folder in ("lidar_360", "radar_enhance_pcl", "ground_truth")
+        ]
+        + [LEFT_CAMERA]
+        + samples,
+        local_dir=directory,
+        token=False,
+    )
+
+    streams = working / "streams" / "mavic3"
+    streams.mkdir(parents=True, exist_ok=True)
+    gt_t, gt_paths = timed_paths(directory / SEQUENCE / "ground_truth")
+    np.savez_compressed(
+        streams / "gt.npz", t=gt_t, p=np.stack([np.load(path) for path in gt_paths])
+    )
+    gt_t, gt_p = read_ground_truth(streams / "gt.npz")
+    calib_end = float(gt_t[0] + config.split.calib_fraction * (gt_t[-1] - gt_t[0]))
+
+    camera = safe_load((directory / LEFT_CAMERA).read_text())["cam0"]
+    xi, fx, fy, cx, cy = camera["intrinsics"]
+    k1, k2, p1, p2 = camera["distortion_coeffs"]
+    width, height = camera["resolution"]
+    calib: dict[str, object] = {
+        "B": "W, the exported Leica relative frame (ADR-024)",
+        "camera": {
+            "xi": xi,
+            "fx": fx,
+            "fy": fy,
+            "cx": cx,
+            "cy": cy,
+            "k1": k1,
+            "k2": k2,
+            "p1": p1,
+            "p2": p2,
+            "width": width,
+            "height": height,
+            "source": f"{LEFT_CAMERA}: cam0.intrinsics, distortion_coeffs, resolution",
+        },
+    }
+    report: dict[str, object] = {"revision": revision, "gt_samples": len(gt_t)}
+    for sensor, folder in (("lidar", "lidar_360"), ("radar", "radar_enhance_pcl")):
+        stream = detections(
+            *timed_paths(directory / SEQUENCE / folder), calib_end, config.detect
+        )
+        write_stream(streams / f"{sensor}.npz", stream)
+        fit = fit_extrinsic(stream, gt_t, gt_p, calib_end, config.align.inlier_m)
+        calib[sensor] = fit
+        report[sensor] = {
+            "frames": len(stream.t),
+            "detections": len(stream.z),
+            "fit": fit["source"],
+        }
+    (streams / "calib.json").write_text(json.dumps(calib, indent=2) + "\n")
+
+    sample_directory = working / "samples"
+    sample_directory.mkdir(exist_ok=True)
+    for path in samples:
+        shutil.copy(directory / path, sample_directory / Path(path).name)
+    report["stream_bytes"] = {
+        path.name: path.stat().st_size for path in sorted(streams.iterdir())
+    }
+    return report
+
+
 def main() -> None:
     start = datetime.now(UTC)
     sha = "${GITHUB_SHA}"
@@ -293,6 +464,8 @@ def main() -> None:
         (summary / "inventory.json").write_text(
             json.dumps(inventory, indent=2, default=str) + "\n"
         )
+        report = extract(Path("/kaggle/tmp/MMAUD"), Path("/kaggle/working"), sha)
+        (summary / "extract.json").write_text(json.dumps(report, indent=2) + "\n")
         status = "complete"
     except Exception as error:
         failure = {

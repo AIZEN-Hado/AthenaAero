@@ -51,6 +51,11 @@ class DetectConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class AlignConfig:
+    inlier_m: float
+
+
+@dataclass(frozen=True, slots=True)
 class MetricsConfig:
     d_cov: float
     d_match: float
@@ -64,6 +69,7 @@ class Config:
     radar: RadarConfig
     camera: CameraConfig
     detect: DetectConfig
+    align: AlignConfig
     metrics: MetricsConfig
 
 
@@ -85,6 +91,7 @@ def _validate(config: Config) -> None:
         "detect.voxel_m": detect.voxel_m,
         "detect.cluster_radius_m": detect.cluster_radius_m,
         "detect.sigma_floor_m": detect.sigma_floor_m,
+        "align.inlier_m": config.align.inlier_m,
         "metrics.d_cov": config.metrics.d_cov,
         "metrics.d_match": config.metrics.d_match,
     }
@@ -137,10 +144,11 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
             "radar",
             "camera",
             "detect",
+            "align",
             "metrics",
         }:
             raise ConfigError(
-                "Expected tracker, split, offsets_s, radar, camera, detect and metrics sections"
+                "Expected tracker, split, offsets_s, radar, camera, detect, align and metrics sections"
             )
         settings["tracker"]["confirm"] = tuple(settings["tracker"]["confirm"])
         settings["radar"]["sigma"] = tuple(settings["radar"]["sigma"])
@@ -151,6 +159,7 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
             RadarConfig(**settings["radar"]),
             CameraConfig(**settings["camera"]),
             DetectConfig(**settings["detect"]),
+            AlignConfig(**settings["align"]),
             MetricsConfig(**settings["metrics"]),
         )
         _validate(config)
