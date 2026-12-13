@@ -112,6 +112,41 @@ def bag_connections(source: BinaryIO) -> dict[str, str]:
     return connections
 
 
+def frame_evidence(path: Path) -> dict[str, object]:
+    from rosbags.rosbag1 import Reader
+    from rosbags.typesys import Stores, get_typestore
+
+    types = get_typestore(Stores.ROS1_NOETIC)
+    point_frames: dict[str, set[str]] = defaultdict(set)
+    transform_pairs: dict[tuple[str, str], int] = defaultdict(int)
+    with Reader(path) as reader:
+        connections = [
+            link
+            for link in reader.connections
+            if link.topic.startswith("/leica/point/")
+            or link.topic in {"/tf", "/tf_static"}
+        ]
+        if connections:
+            for link, _, payload in reader.messages(connections=connections):
+                message = types.deserialize_ros1(payload, link.msgtype)
+                if link.topic in {"/tf", "/tf_static"}:
+                    for transform in message.transforms:
+                        transform_pairs[
+                            (transform.header.frame_id, transform.child_frame_id)
+                        ] += 1
+                else:
+                    point_frames[link.topic].add(message.header.frame_id)
+    return {
+        "point_frames": {
+            topic: sorted(frames) for topic, frames in sorted(point_frames.items())
+        },
+        "transform_pairs": [
+            {"parent": parent, "child": child, "observations": count}
+            for (parent, child), count in sorted(transform_pairs.items())
+        ],
+    }
+
+
 def discover(directory: Path) -> dict[str, object]:
     from huggingface_hub import HfApi, HfFileSystem, snapshot_download
     from yaml import YAMLError, safe_load
@@ -142,12 +177,13 @@ def discover(directory: Path) -> dict[str, object]:
         for path in paths
         if path.startswith("V1/source_scripts/") and path.endswith(".py")
     ]
+    ground_truth_bag = "V1/ground_truth/Mavic3.bag"
     if samples or calibration or source_scripts:
         snapshot_download(
             repo_id=repo_id,
             repo_type="dataset",
             revision=revision,
-            allow_patterns=samples + calibration + source_scripts,
+            allow_patterns=samples + calibration + source_scripts + [ground_truth_bag],
             local_dir=directory,
             token=False,
         )
@@ -216,6 +252,7 @@ def discover(directory: Path) -> dict[str, object]:
         "npy": {path: array_summary(directory / path) for path in samples},
         "source_evidence": evidence,
         "bag_topics": bag_topics,
+        "ground_truth_frames": frame_evidence(directory / ground_truth_bag),
         "calibration": calibration_records,
         "transforms_present": transforms_path in calibration,
     }
@@ -240,7 +277,15 @@ def main() -> None:
             check=True,
         )
         subprocess.run(
-            [sys.executable, "-m", "pip", "install", "huggingface_hub", "PyYAML"],
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "huggingface_hub",
+                "PyYAML",
+                "rosbags",
+            ],
             check=True,
         )
         os.environ["HF_HUB_DISABLE_XET"] = "1"

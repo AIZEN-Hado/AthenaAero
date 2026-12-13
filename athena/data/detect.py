@@ -1,0 +1,57 @@
+from collections.abc import Iterable
+from typing import cast
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+
+def static_voxels(
+    calib_frames: Iterable[NDArray[np.float64]], voxel_m: float, static_frac: float
+) -> NDArray[np.int64]:
+    occupied = [
+        np.unique(np.floor(points / voxel_m).astype(np.int64), axis=0)
+        for points in calib_frames
+    ]
+    if not occupied:
+        raise ValueError("Background fit requires at least one calibration frame")
+    voxels, counts = np.unique(np.concatenate(occupied), axis=0, return_counts=True)
+    return voxels[counts > static_frac * len(occupied)]
+
+
+def foreground(
+    points: NDArray[np.float64], static: NDArray[np.int64], voxel_m: float
+) -> NDArray[np.float64]:
+    voxels = np.floor(points / voxel_m).astype(np.int64)
+    _, indexes = np.unique(
+        np.concatenate((voxels, static)), axis=0, return_inverse=True
+    )
+    return points[~np.isin(indexes[: len(points)], indexes[len(points) :])]
+
+
+def cluster_positions(
+    points: NDArray[np.float64], radius_m: float, min_points: int, sigma_floor_m: float
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    if not len(points):
+        return np.empty((0, 3)), np.empty((0, 3, 3))
+    pairs = cKDTree(points).query_pairs(radius_m, output_type="ndarray")
+    graph = coo_matrix(
+        (np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])),
+        shape=(len(points), len(points)),
+    )
+    component_count, labels = cast(
+        tuple[int, NDArray[np.int32]], connected_components(graph, directed=False)
+    )
+    counts = np.bincount(labels, minlength=component_count)
+    centroids = np.zeros((component_count, 3))
+    np.add.at(centroids, labels, points)
+    centroids /= counts[:, None]
+    centered = points - centroids[labels]
+    covariance = np.zeros((component_count, 3, 3))
+    np.add.at(covariance, labels, centered[:, :, None] * centered[:, None, :])
+    covariance /= np.maximum(counts - 1, 1)[:, None, None]
+    covariance += np.eye(3) * sigma_floor_m**2
+    keep = counts >= min_points
+    return centroids[keep], covariance[keep]

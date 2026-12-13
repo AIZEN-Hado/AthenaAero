@@ -19,7 +19,7 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["hypothesis", "pyright", "pytest", "ruff"]
+dev = ["hypothesis", "pyright", "pytest", "ruff", "scipy-stubs==1.17.1.5"]
 
 [tool.uv.build-backend]
 module-name = "athena"
@@ -43,6 +43,8 @@ exclude = ["*.md"]
 include = ["athena"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
 
 [tool.pytest.ini_options]
 markers = ["data: requires real measurement streams under data/streams/"]

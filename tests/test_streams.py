@@ -1,0 +1,57 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from athena.data.streams import (
+    Stream,
+    StreamSchemaError,
+    read_ground_truth,
+    read_stream,
+    write_stream,
+)
+
+
+def test_csr_round_trip(tmp_path: Path) -> None:
+    path = tmp_path / "lidar.npz"
+    stream = Stream(
+        t=np.array([0.0, 0.1, 0.2]),
+        offsets=np.array([0, 1, 1, 2], dtype=np.int64),
+        z=np.array([[1.0, 2.0, 3.0], [2.0, 1.0, 4.0]]),
+        R=np.broadcast_to(np.eye(3), (2, 3, 3)),
+        kind="pos3",
+    )
+    write_stream(path, stream)
+    loaded = read_stream(path)
+    assert loaded.kind == "pos3"
+    np.testing.assert_array_equal(loaded.t, stream.t)
+    np.testing.assert_array_equal(loaded.offsets, stream.offsets)
+    np.testing.assert_array_equal(loaded.z, stream.z)
+    np.testing.assert_array_equal(loaded.R, stream.R)
+
+
+def test_rejects_nonmonotonic_stream_time(tmp_path: Path) -> None:
+    path = tmp_path / "radar.npz"
+    np.savez(
+        path,
+        t=np.array([0.1, 0.0]),
+        offsets=np.array([0, 1, 1], dtype=np.int64),
+        z=np.zeros((1, 4)),
+        R=np.eye(4)[None],
+        kind="radar",
+    )
+    with pytest.raises(StreamSchemaError, match=r"radar\.npz: t must be monotonic"):
+        read_stream(path)
+
+
+@pytest.mark.data
+def test_mavic3_stream_schema_and_time() -> None:
+    sequence = Path("data/streams/mavic3")
+    if not sequence.is_dir():
+        pytest.skip("Mavic3 streams are missing")
+    for sensor in ("lidar", "radar"):
+        stream = read_stream(sequence / f"{sensor}.npz")
+        assert stream.kind == "pos3"
+        assert stream.t.size > 0
+    t, _ = read_ground_truth(sequence / "gt.npz")
+    assert t.size > 0

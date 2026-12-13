@@ -68,6 +68,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* `huggingface_hub` accesses the versioned MMAUD source and PyYAML parses its supplied calibration. These tools are needed during extraction.
 - *Cost:* the private Kaggle kernel installs both dependencies before accessing the dataset.
 
+**ADR-018: Inspect the Leica bag's recorded transforms with Rosbags in the extract kernel.**
+- *Why:* the source sensor bag's index contains no TF topic, while the separate Leica bag contains `/tf`. Rosbags reads the message frame names without requiring a ROS installation. [Rosbags documentation](https://ternaris.gitlab.io/rosbags/topics/rosbag1.html)
+- *Cost:* the discovery kernel downloads the Leica bag privately and installs Rosbags. Its public report contains only frame names and counts from the bag.
+
+**ADR-019: Install official SciPy type stubs for strict Pyright.**
+- *Why:* the M2 connected-components and radius graph code uses SciPy, whose runtime distribution lacks the stubs that Pyright needs to check those interfaces. [SciPy stubs](https://pypi.org/project/scipy-stubs/1.17.1.5/)
+- *Cost:* the stubs are a development dependency matched to the locked SciPy 1.17.1 version.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
