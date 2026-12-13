@@ -22,12 +22,14 @@
 - The owner resolved OQ-9: fit the Mavic3 sensor extrinsics on the calib split (ADR-021). The owner also approved starting M4's synthetic criterion before M2 finishes (ADR-022).
 - M4 adds `athena/tracker.py`, with tests for outlier gating, monotonic IDs, deletion of tentative tracks, pixel-only non-initiation, and the TRD §8 synthetic bounds on seed 3. The simulator drops pixel detections outside the camera's view (ADR-023). Locally, pytest reported `19 passed, 1 warning in 7.22s`, and [M4 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129130613) succeeded on `main`.
 - `main` (M3 and M4) is merged into `m2-extract`.
+- M2 acceptance passed in the [extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129822450): `pytest -m data` reported `1 passed, 24 deselected in 5.22s`, and the private streams total 5,615,522 bytes. DATA §4 records the evidence. The extrinsic fits are provisional: LiDAR has 186 of 509 inlier frames with a 0.540 m RMS residual, and radar has 196 of 334 with 0.531 m. The reports are in `runs/20261213T154708Z-m2-extract/`.
 - ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
 - The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
 ## Next
 
-- Dispatch `extract` on `m2-extract`, check the fit residuals and inlier counts in `extract.json`, and record them in DATA §4.
+- Improve the provisional extrinsic fit on the calib split. Look at LiDAR clutter first (about 53 detections per frame suggests the background model leaks), then search the time offset per TRD §7, and record each change in the tuning log.
+- Merge `m2-extract` into `main` once the owner accepts M2.
 - After the M2 streams exist: `athena track`, the run directory and `viz.py`, then the real-data M4 criterion (`--sensors lidar`).
 
 ## Results so far
@@ -36,7 +38,7 @@ The [successful probe](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/491
 
 Tracking results are pending.
 
-The [M2 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) is recorded in `runs/20261213T145615Z-m2-inventory/`. See DATA §4 for its file and frame evidence. Real streams and their size check are pending.
+The [M2 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) is recorded in `runs/20261213T145615Z-m2-inventory/`. See DATA §4 for its file and frame evidence. Real streams passed validation in the extract run.
 
 ## Tuning log
 
