@@ -1,0 +1,132 @@
+# PLAN: one-day build
+
+The times are wall-clock targets for an agent working with the owner nearby. Kaggle jobs run in parallel with local work wherever the dependencies allow. Each milestone ends with its acceptance criteria shown by commands that actually ran, and with `docs/STATUS.md` updated.
+
+## 0. Owner actions (before M1)
+
+| # | Action | Where |
+|---|---|---|
+| O1 | Verify your phone number on Kaggle (needed for GPU and internet in kernels) | kaggle.com › Settings |
+| O2 | Add secret `KAGGLE_API_TOKEN` (the `KGAT_…` token) | GitHub repo › Settings › Secrets and variables › Actions › Secrets |
+| O3 | Add variable `KAGGLE_USERNAME` (your Kaggle handle, not secret) | same page › Variables |
+| O4 | Make the repo public, or approve the private fallback (ADR-006) | GitHub repo › Settings |
+| O5 | Allow the agent to run `gh workflow run` / `gh run download`, or be ready to press "Run workflow" | — |
+
+## 1. Milestones
+
+### M0: Scaffold (0:00–0:30)
+
+Build:
+- `pyproject.toml` (uv, Python 3.11), with deps from AGENTS.md
+- ruff and pyright configs, a pytest marker `data`
+- `athena.toml`
+- `.github/workflows/ci.yml` (ruff, pyright, pytest on push)
+- `.devcontainer/devcontainer.json` (Python 3.11 + uv)
+
+Accept: `uv sync && uv run ruff check . && uv run pyright && uv run pytest -q` passes locally and in CI, with a placeholder test removed once real tests exist.
+
+### M1: Kaggle bridge (0:30–1:15)
+
+Build:
+- `.github/workflows/kaggle.yml` (RUNBOOK §2)
+- `kaggle/probe/{kernel-metadata.json.tmpl, main.py}`
+- `main.py` writes `env.json`
+
+Accept:
+- The `probe` run succeeds.
+- The artifact `env.json` shows the GPU name, the CUDA version, whether TensorRT can be imported or installed, and free disk.
+- Auth works with `KAGGLE_API_TOKEN`, or the fallback is recorded in DECISIONS.
+
+### M2: Data discovery and extraction (1:15–2:45)
+
+Build:
+- `kaggle/extract/main.py`, which:
+  1. downloads V1 Mavic3 and the calibration files (DATA §2)
+  2. writes `inventory.json`, answering Q1–Q4 and Q7
+- Then `athena/data/mmaud.py`, `athena/data/detect.py`, `athena/data/streams.py`. The job produces `lidar.npz`, `radar.npz`, `gt.npz` and `calib.json`, plus 20 sample frames.
+
+Accept:
+- DATA §4 is filled with evidence.
+- `pytest -m data` passes on the downloaded streams (schema valid, time monotonic).
+- The streams artifact is under 200 MB.
+
+### M3: Core math (parallel with M2's Kaggle wait; 1:15–2:45)
+
+Build: `types.py`, `config.py`, `geometry.py`, `models.py`, `ekf.py`, `sim.py`, with property tests.
+
+Accept:
+- The Jacobian finite-difference test passes for `pos3`, `radar` and `pixel`.
+- The linear-Gaussian EKF matches the closed-form KF.
+- The omni invariants hold.
+
+### M4: Tracker (2:45–4:15)
+
+Build: `tracker.py`, `cli.py track`, run-directory output, `viz.py`.
+
+Accept:
+- The synthetic end-to-end test meets the TRD §8 bounds.
+- `athena track --seq mavic3 --sensors lidar` produces confirmed estimates on real data.
+
+### M5: Alignment and evaluation (4:15–5:30)
+
+Build: `align.py`, `metrics.py`, `cli.py align|eval`, plots.
+
+Accept:
+- Umeyama and δ property tests pass.
+- On Mavic3, `align.json` reports a residual, and `metrics.json` has every TRD §8 metric on the eval split for the `lidar`, `radar` and `lidar+radar` runs.
+
+### M6: Time sync (5:30–6:15)
+
+Build: NIS-based radar offset estimation and the offset-injection experiment (TRD §7).
+
+Accept:
+- The synthetic recovery error is ≤ 5 ms.
+- On real data, a table with the injected δ, the eval RMSE and the recovery error goes into `runs/` and the README.
+
+### M7: Camera detector (Kaggle, starts once M5 gives a calib-split LiDAR track; 4:30–7:30 wall time)
+
+Build:
+- `kaggle/train/main.py`: labels from TRD §10, RF-DETR Nano, ONNX export
+- `kaggle/infer/main.py`: TensorRT FP16 engine and benchmark, `camera.npz` pixel stream
+- `athena/vision.py` for running ONNX Runtime locally on sample frames
+
+Accept:
+- `train_metrics.json` (calib-split validation only)
+- `bench.json` with TensorRT FP16 and ORT CPU latency
+- `camera.npz` passes the schema test
+
+### M8: Fusion, ablation, report (7:30–9:00)
+
+Build: runs for all TRD §8 ablation sets, `athena bench`, the README results section, `replay.rrd`, and a short demo GIF made from the Rerun replay.
+
+Accept:
+- Every number in the README comes from `runs/`.
+- `athena bench` meets TRD §9, or the README states the measured shortfall.
+
+## 2. Critical path
+
+```
+O1–O4 → M1 → M2 ──────────────► M4 → M5 → M6 → M8
+             M3 (parallel) ──┘          └► M7 (Kaggle, parallel) ┘
+```
+
+## 3. Cut lines (if the day runs short)
+
+1. **The minimum demo:** M0–M5 with LiDAR and radar. It shows fusion, alignment and an honest evaluation.
+2. **Next:** M6, the time sync. Cheap, and it maps directly to "calibrate and time-sync sensors".
+3. **Then:** M7 and M8 with the camera.
+
+Never cut tests, evaluation discipline, or the honesty of the README to make a time box.
+
+## 4. Stretch backlog (after day one)
+
+| ID | Item | Value |
+|---|---|---|
+| S1 | Phantom4 sequence, no retuning | Generalisation evidence |
+| S2 | Audio DOA from V2/V3 WAV + GT, `doa` model | Acoustic modality |
+| S3 | JPDA association | Clutter robustness |
+| S4 | IMM (CV + coordinated turn) | Manoeuvring drones |
+| S5 | C++ EKF and gating core with nanobind, parity tests | C++ skills, speed |
+| S6 | ROS 2 replay node with a reorder buffer, in a Codespace devcontainer | ROS 2 skills, live-style input |
+| S7 | Extrinsic refinement of `T_radar,B` by least squares on matched detections | Calibration depth |
+| S8 | RF classifier on DroneRF, labelled as not fused | Covers the RF modality honestly |
