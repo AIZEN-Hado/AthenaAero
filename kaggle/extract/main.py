@@ -54,12 +54,17 @@ def file_inventory(paths: list[str]) -> tuple[list[dict[str, object]], list[str]
                         "median_raw_step": float(np.median(np.diff(distinct))),
                     }
                 )
+        times = np.asarray([Path(path).stem for path in files], dtype=np.float64)
         inventory.append(
             {
                 "pattern": pattern,
                 "count": len(files),
                 "samples": sample,
                 "varying_digits": varying,
+                "span_seconds": float(times[-1] - times[0]),
+                "median_period_seconds": float(np.median(np.diff(times)))
+                if len(files) > 1
+                else None,
             }
         )
         samples.extend(path for path in sample if Path(path).suffix.lower() == ".npy")
@@ -91,12 +96,17 @@ def discover(directory: Path) -> dict[str, object]:
             or path == "calibration/TRANSFORMS.md"
         )
     ]
-    if samples or calibration:
+    source_scripts = [
+        path
+        for path in paths
+        if path.startswith("V1/source_scripts/") and path.endswith(".py")
+    ]
+    if samples or calibration or source_scripts:
         snapshot_download(
             repo_id=repo_id,
             repo_type="dataset",
             revision=revision,
-            allow_patterns=samples + calibration,
+            allow_patterns=samples + calibration + source_scripts,
             local_dir=directory,
             token=False,
         )
@@ -110,8 +120,39 @@ def discover(directory: Path) -> dict[str, object]:
             else:
                 if Path(path).name == "initial_radar_to_left_camera.yaml":
                     calibration_records[path] = document
-                elif isinstance(document, dict):
-                    calibration_records[path] = {"keys": sorted(map(str, document))}
+                elif isinstance(document, dict) and isinstance(
+                    document.get("cam0"), dict
+                ):
+                    camera = document["cam0"]
+                    calibration_records[path] = {
+                        key: camera[key]
+                        for key in (
+                            "camera_model",
+                            "distortion_model",
+                            "intrinsics",
+                            "distortion_coeffs",
+                            "resolution",
+                            "rostopic",
+                        )
+                        if key in camera
+                    }
+    transforms_path = "calibration/TRANSFORMS.md"
+    evidence = {}
+    for path in source_scripts + [
+        path for path in calibration if path == transforms_path
+    ]:
+        pattern = (
+            r"^#|mavic|mid.?360|livox|leica|frame|axis|axes|rotation|origin|transform|\["
+            if path == transforms_path
+            else r"topic|frame|point|np\.save|xyz|position|header|timestamp|to_sec|\.bag|image|array"
+        )
+        evidence[path] = {
+            str(number): line.strip()
+            for number, line in enumerate(
+                (directory / path).read_text().splitlines(), start=1
+            )
+            if re.search(pattern, line, re.IGNORECASE)
+        }
     return {
         "repo_id": repo_id,
         "revision": revision,
@@ -124,11 +165,9 @@ def discover(directory: Path) -> dict[str, object]:
         ),
         "groups": files,
         "npy": {path: array_summary(directory / path) for path in samples},
-        "source_scripts": sorted(
-            path for path in paths if path.startswith("V1/source_scripts/")
-        ),
+        "source_evidence": evidence,
         "calibration": calibration_records,
-        "transforms_present": "calibration/TRANSFORMS.md" in calibration,
+        "transforms_present": transforms_path in calibration,
     }
 
 
