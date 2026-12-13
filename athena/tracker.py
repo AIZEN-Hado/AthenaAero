@@ -50,27 +50,32 @@ def run(
             track.t = t
 
         cost = np.full((len(tracks), len(z)), _GATED_OUT)
-        gated: dict[tuple[int, int], tuple[Tensor, Tensor, Tensor]] = {}
-        for i, track in enumerate(tracks):
-            for j in range(len(z)):
-                y, H, S = innovation(track.x, track.P, z[j], R[j], model)
-                epsilon = nis(y, S).item()
-                if epsilon < float(chi2.ppf(config.gate_prob, len(y))):  # pyright: ignore[reportUnknownMemberType]
-                    cost[i, j] = epsilon + torch.logdet(S).item()
-                    gated[i, j] = y, H, S
-        rows, columns = cast(tuple[np.ndarray, np.ndarray], linear_sum_assignment(cost))
-        assigned = {
-            int(i): int(j)
-            for i, j in zip(rows, columns, strict=True)
-            if (i, j) in gated
-        }
-
-        for i, j in assigned.items():
-            track = tracks[i]
-            track.x, track.P = update(
-                track.x, track.P, *gated[i, j][:2], R[j], gated[i, j][2]
+        if tracks and z:
+            states = torch.stack([track.x for track in tracks])[:, None]
+            covariances = torch.stack([track.P for track in tracks])[:, None]
+            y, H, S = innovation(
+                states, covariances, torch.stack(z)[None], torch.stack(R)[None], model
             )
-            track.t_update = t
+            epsilon = nis(y, S)
+            gate = float(chi2.ppf(config.gate_prob, y.shape[-1]))  # pyright: ignore[reportUnknownMemberType]
+            likelihood = (epsilon + torch.logdet(S)).numpy()
+            cost = np.where((epsilon < gate).numpy(), likelihood, _GATED_OUT)
+            rows, columns = cast(
+                tuple[np.ndarray, np.ndarray], linear_sum_assignment(cost)
+            )
+            assigned = {
+                int(i): int(j)
+                for i, j in zip(rows, columns, strict=True)
+                if cost[i, j] < _GATED_OUT
+            }
+            for i, j in assigned.items():
+                track = tracks[i]
+                track.x, track.P = update(
+                    track.x, track.P, y[i, j], H[i, 0], R[j], S[i, j]
+                )
+                track.t_update = t
+        else:
+            assigned = {}
         if model.position is not None:
             for i, track in enumerate(tracks):
                 track.hits.append(i in assigned)

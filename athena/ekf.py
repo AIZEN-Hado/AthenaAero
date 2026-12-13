@@ -2,7 +2,7 @@ from typing import cast
 
 import torch
 from torch import Tensor
-from torch.func import jacfwd
+from torch.func import jacfwd, vmap
 
 from athena.models import SensorModel, motion
 
@@ -15,14 +15,19 @@ def predict(x: Tensor, P: Tensor, delta: float, q: float) -> tuple[Tensor, Tenso
 def innovation(
     x: Tensor, P: Tensor, z: Tensor, R: Tensor, model: SensorModel
 ) -> tuple[Tensor, Tensor, Tensor]:
+    """Broadcasts the leading dimensions of `x, P` against those of `z, R`."""
+    # One vmapped Jacobian per call; per-pair jacfwd set-up dominated tracker time.
+    flat = x.reshape(-1, x.shape[-1])
+    H = cast(Tensor, vmap(jacfwd(model.h))(flat)).reshape(
+        *x.shape[:-1], -1, x.shape[-1]
+    )
     y = model.residual(z, model.h(x))
-    H = jacfwd(model.h)(x)
     S = H @ P @ H.mT + R
     return y, H, S
 
 
 def nis(y: Tensor, S: Tensor) -> Tensor:
-    return y @ cast(Tensor, torch.linalg.solve(S, y))  # pyright: ignore[reportUnknownMemberType]
+    return (y * cast(Tensor, torch.linalg.solve(S, y))).sum(-1)  # pyright: ignore[reportUnknownMemberType]
 
 
 def update(
