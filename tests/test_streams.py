@@ -9,6 +9,7 @@ from athena.data.streams import (
     StreamSchemaError,
     read_ground_truth,
     read_stream,
+    scans,
     write_stream,
 )
 
@@ -63,3 +64,28 @@ def test_mavic3_stream_schema_and_time() -> None:
     # A clutter-dominated fit had an RMS of 0.54 m; the tuned fit is near 0.06 m.
     assert calib["lidar"]["source"]["rms_residual_m"] < 0.15
     assert calib["radar"]["T_SB"] is None
+
+
+def test_scans_merge_in_time_order_and_keep_empty_scans() -> None:
+    lidar = Stream(
+        np.array([0.0, 0.1]),
+        np.array([0, 0, 1], dtype=np.int64),
+        np.ones((1, 3)),
+        np.eye(3)[None],
+        "pos3",
+    )
+    radar = Stream(
+        np.array([0.0]),
+        np.array([0, 1], dtype=np.int64),
+        np.ones((1, 3)),
+        np.eye(3)[None],
+        "pos3",
+    )
+    merged = list(
+        scans({"lidar": lidar, "radar": radar}, {"lidar": 0.0, "radar": 0.05})
+    )
+    assert [(t, sensor, len(group)) for t, sensor, group in merged] == [
+        (0.0, "lidar", 0),
+        (0.05, "radar", 1),
+        (0.1, "lidar", 1),
+    ]

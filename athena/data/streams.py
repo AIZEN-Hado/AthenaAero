@@ -1,3 +1,5 @@
+import heapq
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -5,6 +7,8 @@ from zipfile import BadZipFile
 
 import numpy as np
 from numpy.typing import NDArray
+
+from athena.types import Measurement, Scan
 
 
 class StreamSchemaError(ValueError):
@@ -131,3 +135,29 @@ def read_ground_truth(path: Path) -> tuple[NDArray[np.float64], NDArray[np.float
     ):
         raise StreamSchemaError(f"{path}: p must be finite float64 with shape (N, 3)")
     return t, positions
+
+
+def _sensor_scans(sensor: str, stream: Stream, offset_s: float) -> Iterator[Scan]:
+    for frame, t in enumerate(stream.t + offset_s):
+        rows = range(stream.offsets[frame], stream.offsets[frame + 1])
+        yield (
+            float(t),
+            sensor,
+            [
+                Measurement(float(t), sensor, stream.kind, stream.z[i], stream.R[i])
+                for i in rows
+            ],
+        )
+
+
+def scans(
+    streams: Mapping[str, Stream], offsets_s: Mapping[str, float]
+) -> Iterator[Scan]:
+    """Time-ordered scans, keeping empty ones because they count as misses (TRD §5)."""
+    return heapq.merge(
+        *(
+            _sensor_scans(sensor, stream, offsets_s[sensor])
+            for sensor, stream in streams.items()
+        ),
+        key=lambda scan: (scan[0], scan[1]),
+    )

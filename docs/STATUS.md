@@ -24,6 +24,7 @@
 - `main` (M3 and M4) is merged into `m2-extract`.
 - M2 acceptance passed in the [extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129822450): `pytest -m data` reported `1 passed, 24 deselected in 5.22s`, and the private streams total 5,615,522 bytes. DATA §4 records the evidence. The extrinsic fits are provisional: LiDAR has 186 of 509 inlier frames with a 0.540 m RMS residual, and radar has 196 of 334 with 0.531 m. The reports are in `runs/20261213T154708Z-m2-extract/`.
 - The owner asked for more precision. On a local copy of the pinned revision, a time-shifted GT null showed that the first LiDAR fit was chance. Per-sensor detector settings (ADR-026) and the TRD §7 offset search give an RMS of 0.062 m, with 95% bootstrap bounds of 0.62° and 4.1 cm. Radar has no verified fit, and the owner chose LiDAR-only fusion for Mavic3 (ADR-025). Evidence: `runs/20261213T185454Z-extrinsic-diagnostics/`. LiDAR has detections in 27% of calib frames and 48% of eval frames.
+- M4's real-data criterion passed locally. `athena track --seq mavic3 --sensors lidar --name lidar` wrote `runs/20261213T190248Z-lidar/`, with 1504 confirmed estimates over the whole sequence. A sanity check, not the M5 metrics: estimates within 3 m of GT have a 0.093 m median error, but only 35% of eval-split estimates are within 3 m. The run has 34 confirmed tracks, and 3 different tracks covered the drone. `scans()` in `streams.py` and `athena/cli.py` were added. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `28 passed, 1 deselected, 1 warning in 13.99s`, with `-m data` reporting `1 passed`. `viz.py` is deferred.
 - ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
 - The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
@@ -31,7 +32,8 @@
 
 - Dispatch `extract` on `m2-extract` and confirm that Kaggle reproduces the local LiDAR fit, then update DATA §4 with the run link.
 - Merge `m2-extract` into `main` once the owner accepts M2.
-- After the M2 streams exist: `athena track`, the run directory and `viz.py`, then the real-data M4 criterion (`--sensors lidar`).
+- M5: `athena align` and `athena eval` with `metrics.py`. Then reduce Mavic3 false tracks and ID switches on the calib split, recording each change in the tuning log.
+- `athena/` is at 994 lines, about 10% over the ~900 budget. Trim it (the `config.py` validation is the largest candidate) before adding `viz.py`.
 
 ## Results so far
 
