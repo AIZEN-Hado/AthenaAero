@@ -1,0 +1,175 @@
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+
+
+def array_summary(path: Path) -> dict[str, object]:
+    try:
+        values = np.load(path, mmap_mode="r", allow_pickle=False)
+    except ValueError as error:
+        return {"error": str(error)}
+    fields = {name: values[name] for name in values.dtype.names or ()}
+    if not fields and np.issubdtype(values.dtype, np.number):
+        if values.ndim == 2 and values.shape[1] <= 16:
+            fields = {str(index): field for index, field in enumerate(values.T)}
+        else:
+            fields = {"array": values}
+    ranges: dict[str, list[float]] = {}
+    for name, field in fields.items():
+        if np.issubdtype(field.dtype, np.number) and not np.iscomplexobj(field):
+            finite = field[np.isfinite(field)]
+            if finite.size:
+                ranges[name] = [float(finite.min()), float(finite.max())]
+    return {"dtype": str(values.dtype), "shape": values.shape, "finite_ranges": ranges}
+
+
+def file_inventory(paths: list[str]) -> tuple[list[dict[str, object]], list[str]]:
+    groups: dict[str, list[str]] = defaultdict(list)
+    for path in paths:
+        name = Path(path)
+        groups[str(name.with_name(re.sub(r"\d+", "#", name.name)))].append(path)
+
+    inventory: list[dict[str, object]] = []
+    samples: list[str] = []
+    for pattern, files in sorted(groups.items()):
+        files.sort()
+        sample = sorted({files[0], files[len(files) // 2], files[-1]})
+        numeric_runs = [re.findall(r"\d+", Path(path).stem) for path in files]
+        varying = []
+        for index, values in enumerate(zip(*numeric_runs, strict=True)):
+            distinct = np.unique(np.asarray(values, dtype=np.longdouble))
+            if distinct.size > 1:
+                varying.append(
+                    {
+                        "index": index,
+                        "widths": sorted({len(value) for value in values}),
+                        "unique": distinct.size,
+                        "median_raw_step": float(np.median(np.diff(distinct))),
+                    }
+                )
+        inventory.append(
+            {
+                "pattern": pattern,
+                "count": len(files),
+                "samples": sample,
+                "varying_digits": varying,
+            }
+        )
+        samples.extend(path for path in sample if Path(path).suffix.lower() == ".npy")
+    return inventory, samples
+
+
+def discover(directory: Path) -> dict[str, object]:
+    from huggingface_hub import HfApi, snapshot_download
+    from yaml import YAMLError, safe_load
+
+    repo_id = "Yuan-Shenghai/MMAUD"
+    api = HfApi()
+    revision = api.dataset_info(repo_id, token=False).sha
+    if revision is None:
+        raise RuntimeError("Hugging Face did not report the MMAUD revision")
+    paths = api.list_repo_files(
+        repo_id, repo_type="dataset", revision=revision, token=False
+    )
+    sequence = {
+        path for path in paths if path.startswith("V1/filesystem_format/Mavic3/")
+    }
+    files, samples = file_inventory(sorted(sequence))
+    calibration = [
+        path
+        for path in paths
+        if path.startswith("calibration/")
+        and (
+            Path(path).suffix.lower() in {".yaml", ".yml"}
+            or path == "calibration/TRANSFORMS.md"
+        )
+    ]
+    if samples or calibration:
+        snapshot_download(
+            repo_id=repo_id,
+            repo_type="dataset",
+            revision=revision,
+            allow_patterns=samples + calibration,
+            local_dir=directory,
+            token=False,
+        )
+    calibration_records: dict[str, object] = {}
+    for path in calibration:
+        if Path(path).suffix.lower() in {".yaml", ".yml"}:
+            try:
+                document = safe_load((directory / path).read_text())
+            except YAMLError as error:
+                calibration_records[path] = {"error": type(error).__name__}
+            else:
+                if Path(path).name == "initial_radar_to_left_camera.yaml":
+                    calibration_records[path] = document
+                elif isinstance(document, dict):
+                    calibration_records[path] = {"keys": sorted(map(str, document))}
+    return {
+        "repo_id": repo_id,
+        "revision": revision,
+        "v1_mavic3_paths": sorted(
+            path
+            for path in paths
+            if path.startswith("V1/")
+            and "mavic3" in path.lower()
+            and path not in sequence
+        ),
+        "groups": files,
+        "npy": {path: array_summary(directory / path) for path in samples},
+        "source_scripts": sorted(
+            path for path in paths if path.startswith("V1/source_scripts/")
+        ),
+        "calibration": calibration_records,
+        "transforms_present": "calibration/TRANSFORMS.md" in calibration,
+    }
+
+
+def main() -> None:
+    start = datetime.now(UTC)
+    sha = "${GITHUB_SHA}"
+    summary = Path("/kaggle/working/summary")
+    summary.mkdir(parents=True, exist_ok=True)
+    status = "error"
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                f"athenaaero @ git+https://github.com/AIZEN-Hado/athenaaero@{sha}",
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "huggingface_hub", "PyYAML"],
+            check=True,
+        )
+        os.environ["HF_HUB_DISABLE_XET"] = "1"
+        inventory = discover(Path("/kaggle/tmp/MMAUD"))
+        (summary / "inventory.json").write_text(
+            json.dumps(inventory, indent=2, default=str) + "\n"
+        )
+        status = "complete"
+    finally:
+        run = {
+            "job": "extract",
+            "sha": sha,
+            "start": start.isoformat(),
+            "end": datetime.now(UTC).isoformat(),
+            "status": status,
+        }
+        (summary / "run.json").write_text(json.dumps(run, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

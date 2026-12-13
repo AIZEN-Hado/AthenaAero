@@ -104,7 +104,7 @@ The quality bar is **minimal and exact**: as little code as the problem needs, a
 
 ## Workflow
 
-- Work on one milestone from `docs/PLAN.md` at a time. Meet its acceptance criteria before you start the next one.
+- Meet each milestone's acceptance criteria before starting a dependent milestone. Use the overlaps explicitly scheduled in `docs/PLAN.md`.
 - Before coding, write down which files and contracts the change touches. After coding, run format, lint, pyright and tests, and report the actual results.
 - Use small Conventional Commits (`feat(tracker): ...`). Docs and tests change in the same commit as the code.
 - Record every design decision or owner decision as an ADR in `docs/DECISIONS.md`.

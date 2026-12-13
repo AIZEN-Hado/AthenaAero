@@ -45,7 +45,9 @@ snapshot_download(repo_id="Yuan-Shenghai/MMAUD", repo_type="dataset",
 
 Exclude `fisheye_calibration.zip` (7.24 GB), which the MVP doesn't need.
 
-## 3. Unknowns, resolved in M2 by the `extract` job's `inventory.json`
+## 3. Discovery questions
+
+The M2 `extract` inventory answers Q1–Q4 and Q7. M6 answers Q5 through the radar offset experiment, and M7 answers Q6 when selecting camera training labels.
 
 | ID | Question | How it's resolved |
 |---|---|---|
