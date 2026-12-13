@@ -48,6 +48,7 @@ class DetectConfig:
     cluster_radius_m: float
     min_points: int
     sigma_floor_m: float
+    max_std_m: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +127,9 @@ def _validate(config: Config) -> None:
             )
         if type(detect.min_points) is not int or detect.min_points < 1:
             raise ConfigError(f"detect.{sensor}.min_points must be a positive integer")
+        # inf is allowed and turns the size filter off.
+        if not detect.max_std_m > 0:
+            raise ConfigError(f"detect.{sensor}.max_std_m must be positive")
     for key, value in {
         "lidar": config.offsets_s.lidar,
         "radar": config.offsets_s.radar,

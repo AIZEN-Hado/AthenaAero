@@ -27,6 +27,7 @@ static_frac = 0.05      # the Mid360 pattern hits static voxels in few frames (t
 cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.05
+max_std_m = 0.25        # m, largest-axis cluster std; drone clusters stay below (tuning log)
 
 [detect.radar]
 voxel_m = 0.5
@@ -34,6 +35,7 @@ static_frac = 0.6
 cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.05
+max_std_m = inf         # radar is not fused (ADR-025)
 
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)

@@ -286,6 +286,7 @@ def detections(t: np.ndarray, paths: list[Path], calib_end: float, detect):
             detect.cluster_radius_m,
             detect.min_points,
             detect.sigma_floor_m,
+            detect.max_std_m,
         )
         for path in paths
     ]

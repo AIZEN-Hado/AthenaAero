@@ -32,7 +32,11 @@ def foreground(
 
 
 def cluster_positions(
-    points: NDArray[np.float64], radius_m: float, min_points: int, sigma_floor_m: float
+    points: NDArray[np.float64],
+    radius_m: float,
+    min_points: int,
+    sigma_floor_m: float,
+    max_std_m: float,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     if not len(points):
         return np.empty((0, 3)), np.empty((0, 3, 3))
@@ -53,5 +57,7 @@ def cluster_positions(
     np.add.at(covariance, labels, centered[:, :, None] * centered[:, None, :])
     covariance /= np.maximum(counts - 1, 1)[:, None, None]
     covariance += np.eye(3) * sigma_floor_m**2
-    keep = counts >= min_points
+    # A small drone is compact; tall or long clusters (people, foliage) are not (tuning log).
+    largest_std = np.sqrt(np.linalg.eigvalsh(covariance)[:, -1])
+    keep = (counts >= min_points) & (largest_std <= max_std_m)
     return centroids[keep], covariance[keep]
