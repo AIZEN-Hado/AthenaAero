@@ -40,12 +40,18 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 **ADR-010: Distribution name `athenaaero`, import package `athena`.**
 - *Why:* avoids clashing with existing PyPI names, and keeps imports short.
 
+**ADR-011: Lock the Python 3.11 environment with uv and use CPU PyTorch wheels.**
+- *Why:* the devcontainer and CI use the same locked dependencies. The explicit PyTorch CPU index supplies the Linux and Windows wheels, and PyPI supplies the CPU-capable macOS wheels.
+- *Cost:* dependency updates require regenerating `uv.lock`.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
 |---|---|---|---|
 | OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | open |
-| OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | open |
+| OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
 | OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | open |
 | OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | open |
 | OQ-5 | DATA §3 Q1–Q7 | M2 | open |
+| OQ-6 | AGENTS.md requires completing each milestone before starting the next. PLAN §1 schedules M3 during the M2 Kaggle wait, and PLAN §2 shows the same overlap. Which sequencing rule applies? | Owner | open |
+| OQ-7 | DATA §3 and OQ-5 assign Q1–Q7 to M2. PLAN §1 limits the M2 inventory to Q1–Q4 and Q7, schedules the Q5 clock-offset measurement in M6, and schedules the Q6 camera-label work in M7. Which milestone owns each answer? | Owner | open |

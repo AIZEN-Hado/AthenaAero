@@ -1,0 +1,48 @@
+[project]
+name = "athenaaero"
+version = "0.1.0"
+description = "Asynchronous multi-sensor drone tracking"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+license = "MIT"
+dependencies = [
+    "matplotlib",
+    "numpy",
+    "onnxruntime",
+    "rerun-sdk",
+    "scipy",
+    "torch",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["hypothesis", "pyright", "pytest", "ruff"]
+
+[tool.uv.build-backend]
+module-name = "athena"
+module-root = ""
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.format]
+exclude = ["*.md"]
+
+[tool.pyright]
+include = ["athena"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+markers = ["data: requires real measurement streams under data/streams/"]
