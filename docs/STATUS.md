@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-13
-**Milestone:** M2 discovery and local adapters. Real-stream acceptance is blocked on Mavic3 calibration (OQ-9).
+**Milestone:** M2 extraction with fitted extrinsics (ADR-021). M4's synthetic criterion passed on `main` (ADR-022).
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -15,12 +15,18 @@
 - M1 local checks: Ruff format reported `3 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.15s`. The package wheel imports on Python 3.12, and the workflow's render step produced valid probe metadata and Python source.
 - [M1 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49114603089) succeeded. GitHub CLI dispatch, run monitoring, and artifact download worked.
 - After the CLI dependency fix, Ruff format reported `3 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.08s`.
-- The refreshed token authenticated successfully. The package wheel built and imported on Python 3.13. The full local check chain repeated the same summary lines, and the final probe commit passed [push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49121042929).
+- The CLI fix passed [push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120647945), and the refreshed token authenticated successfully. The package wheel built and imported on Python 3.13 after updating the version constraint. The full local check chain repeated the same summary lines.
+- M1 acceptance passed. The Kaggle probe recorded two Tesla T4 GPUs, CUDA 13.0 driver support, 20,940,558,336 free bytes and a successful TensorRT 11.5.0.63 installation and import. [Probe run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49121056615)
 - M2 inventory resolved Q1–Q4 and checked TF in both Mavic3 bags. `athena/data/` has CSR read/write validation, calib-frame voxel occupancy and radius clustering. Local tests passed, and the [M2 validation branch CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49123760167) passed.
+- M3 adds frozen TOML configuration, SE(3) and camera geometry, CV motion, three measurement models, the Joseph-form EKF, and a seeded simulator. The finite-difference Jacobian, linear Kalman filter, covariance and geometric invariant tests passed. [M3 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49126105631) succeeded on `main`.
+- The owner resolved OQ-9: fit the Mavic3 sensor extrinsics on the calib split (ADR-021). The owner also approved starting M4's synthetic criterion before M2 finishes (ADR-022).
+- M4 adds `athena/tracker.py`, with tests for outlier gating, monotonic IDs, deletion of tentative tracks, pixel-only non-initiation, and the TRD §8 synthetic bounds on seed 3. The simulator drops pixel detections outside the camera's view (ADR-023). Locally, pytest reported `19 passed, 1 warning in 7.22s`, and [M4 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129130613) succeeded on `main`.
+- `main` (M3 and M4) is merged into `m2-extract`.
 
 ## Next
 
-- Resolve OQ-9, then implement the private Mavic3 stream extraction, write `calib.json`, run the real-data tests, and verify the output size.
+- Implement the ADR-021 extrinsic fit, the private Mavic3 stream extraction and `calib.json`, then run the real-data tests and verify the output size.
+- After the M2 streams exist: `athena track`, the run directory and `viz.py`, then the real-data M4 criterion (`--sensors lidar`).
 
 ## Results so far
 

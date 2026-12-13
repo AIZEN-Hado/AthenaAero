@@ -76,6 +76,22 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the M2 connected-components and radius graph code uses SciPy, whose runtime distribution lacks the stubs that Pyright needs to check those interfaces. [SciPy stubs](https://pypi.org/project/scipy-stubs/1.17.1.5/)
 - *Cost:* the stubs are a development dependency matched to the locked SciPy 1.17.1 version.
 
+**ADR-020: Generate the synthetic trajectory from the CV process in TRD §2.**
+- *Why:* the seeded simulator samples the position and velocity increments jointly so they have the covariance used by the filter. It generates the TRD §8 sensor rates and adds one clutter measurement to one scan in twenty for each sensor.
+- *Cost:* simulator geometry and noise settings describe the synthetic scenario. Real calibration and detector settings are fitted on the Mavic3 calibration split.
+
+**ADR-021: Fit the Mavic3 sensor extrinsics on the calib split (resolves OQ-9).**
+- *Why:* the owner chose this on 2026-12-13. The mirror has no verified Mavic3 Mid360 or radar transforms, and the Mavic3 bags carry only Leica TF. Each sensor's SE(3) is fitted to Leica ground truth with Umeyama on the first 30% of the sequence, as rule 2 allows. `calib.json` records each fit and its residual as the source.
+- *Cost:* the extrinsics are estimated rather than factory-verified, and fitting them against ground truth leaves the alignment error in the eval-split metrics.
+
+**ADR-022: Build the M4 tracker and its synthetic test before M2 finishes.**
+- *Why:* the owner approved this on 2026-12-13, while OQ-9 blocked M2. The synthetic criterion needs no real data. This amends ADR-016 only for that criterion.
+- *Cost:* the real-data M4 criterion, `athena track`, the run directory and `viz.py` wait for the M2 streams.
+
+**ADR-023: The simulator emits pixel detections only for rays the camera can image.**
+- *Why:* the CV random walk can carry the target behind the camera. At x_s.z = −ξ, Mei's projection is singular, and an update there collapsed the position covariance on seed 1, with NEES about 1.6e7. A detector reports only rays with x_s.z > −ξ that land on the sensor.
+- *Cost:* the camera rate drops below 20 Hz whenever the target is out of view. On seed 7 that removes 53 of 240 pixel scans.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
@@ -84,8 +100,8 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
 | OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | Yes. Verified dispatch, watch and artifact download in [run 49115159056](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056). |
 | OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | Kaggle verified the Mavic3 exports and both bags at the inventoried revision. The mirror lacks a verified set of Mavic3 rig extrinsics (OQ-9). |
-| OQ-5 | DATA §3 Q1–Q7 | M2, M6 and M7 | Q1–Q4 recorded in DATA §4. Q7 is blocked on OQ-9. Q5 and Q6 are scheduled for M6 and M7. |
+| OQ-5 | DATA §3 Q1–Q7 | M2, M6 and M7 | Q1–Q4 recorded in DATA §4. Q7 follows ADR-021. Q5 and Q6 are scheduled for M6 and M7. |
 | OQ-6 | Which milestone sequencing rule applies? | Owner | Follow PLAN's scheduled overlaps (ADR-016). |
 | OQ-7 | Which milestone owns each discovery question? | Owner | M2 owns Q1–Q4 and Q7, M6 owns Q5, and M7 owns Q6 (ADR-016). |
 | OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |
-| OQ-9 | Where can we get verified Mavic3 Mid360 and radar transforms to the left optical camera? PLAN M2 and TRD §6 require these transforms in `calib.json`. The mirror provides a Mavic2 radar CAD estimate, and the Mavic3 bag inspection found only Leica TF records. | Owner | Open. Provide a verified calibration or decide whether to add a calib-split extrinsic fit. [Mavic3 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) |
+| OQ-9 | Where can we get verified Mavic3 Mid360 and radar transforms to the left optical camera? PLAN M2 and TRD §6 require these transforms in `calib.json`. The mirror provides a Mavic2 radar CAD estimate, and the Mavic3 bag inspection found only Leica TF records. | Owner | Resolved by ADR-021: fit on the calib split. [Mavic3 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) |

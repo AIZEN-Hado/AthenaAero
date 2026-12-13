@@ -1,0 +1,81 @@
+from collections import defaultdict
+
+import numpy as np
+import torch
+
+from athena.config import load_config
+from athena.models import sensor_model
+from athena.sim import simulate
+from athena.tracker import run
+from athena.types import Measurement, Scan
+
+CONFIG = load_config().tracker
+IDENTITY = (torch.eye(3, dtype=torch.float64), torch.zeros(3, dtype=torch.float64))
+R = 0.01 * np.eye(3)
+
+
+def _pos3_scans(positions: list[list[tuple[float, float, float]]]) -> list[Scan]:
+    return [
+        (t, "lidar", [Measurement(t, "lidar", "pos3", np.array(p), R) for p in group])
+        for t, group in zip(np.arange(len(positions)) * 0.1, positions, strict=True)
+    ]
+
+
+def test_gating_rejects_an_outlier_and_ids_are_monotonic() -> None:
+    target = [(10.0, 0.0, 0.0)]
+    scans = _pos3_scans(
+        [target] * 4 + [[(10.0, 0.0, 0.0), (10.0, 8.0, 0.0)]] + [target] * 3
+    )
+    estimates = run(scans, {"lidar": sensor_model("pos3", IDENTITY)}, CONFIG)
+    ids = [track_id for _, track_id, _, _ in estimates]
+    assert set(ids) == {0}
+    assert all(abs(x[1].item()) < 0.1 for _, _, x, _ in estimates)
+
+
+def test_tentative_tracks_are_deleted_without_confirming() -> None:
+    scans = _pos3_scans([[(10.0, 0.0, 0.0)]] + [[]] * 15 + [[(10.0, 0.0, 0.0)]] * 3)
+    estimates = run(scans, {"lidar": sensor_model("pos3", IDENTITY)}, CONFIG)
+    assert {track_id for _, track_id, _, _ in estimates} == {1}
+
+
+def test_pixel_only_input_never_initiates() -> None:
+    scenario = simulate(load_config())
+    models = {"camera": sensor_model("pixel", IDENTITY, scenario.intrinsics)}
+    camera = [scan for scan in scenario.scans if scan[1] == "camera"]
+    assert run(camera, models, CONFIG) == []
+
+
+def test_synthetic_fusion_meets_trd_bounds() -> None:
+    config = load_config()
+    scenario = simulate(config, seed=3)
+    kinds = {"lidar": "pos3", "radar": "radar", "camera": "pixel"}
+    models = {
+        sensor: sensor_model(kind, scenario.transforms[sensor], scenario.intrinsics)
+        for sensor, kind in kinds.items()
+    }
+    estimates = run(scenario.scans, models, config.tracker)
+
+    # Sensors share ticks, so keep each track's estimate from the last scan at a time.
+    by_time: defaultdict[float, dict[int, tuple[np.ndarray, np.ndarray]]] = defaultdict(
+        dict
+    )
+    for t, track_id, x, P in estimates:
+        by_time[t][track_id] = x.numpy()[:3], P.numpy()[:3, :3]
+    confirmed_at = min(by_time)
+    scan_times = {t for t, _, _ in scenario.scans}
+    matched: list[tuple[int, np.ndarray, np.ndarray]] = []
+    for t, truth in zip(scenario.t, scenario.p, strict=True):
+        if t < confirmed_at or t not in scan_times:
+            continue
+        track_id = min(
+            by_time[t], key=lambda i: np.linalg.norm(by_time[t][i][0] - truth)
+        )
+        p, P = by_time[t][track_id]
+        assert np.linalg.norm(p - truth) < config.metrics.d_cov
+        matched.append((track_id, p - truth, P))
+
+    errors = np.array([error for _, error, _ in matched])
+    nees = [error @ np.linalg.solve(P, error) for _, error, P in matched]
+    assert len({track_id for track_id, _, _ in matched}) == 1
+    assert np.sqrt(np.mean(np.sum(errors**2, axis=1))) < 0.15
+    assert 2 <= np.mean(nees) <= 4
