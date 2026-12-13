@@ -5,7 +5,7 @@ import torch
 from numpy.typing import NDArray
 
 from athena.config import Config
-from athena.geometry import Transform
+from athena.geometry import Transform, transform_points
 from athena.models import sensor_model
 from athena.types import CameraIntrinsics, Measurement, Scan
 
@@ -57,6 +57,18 @@ def simulate(config: Config, seed: int = 0) -> Scenario:
     for sensor, kind, period, sigma in sensors:
         indexes = np.flatnonzero(ticks % period == 0)
         h = sensor_model(kind, transforms[sensor], intrinsics).h
+        if kind == "pixel":
+            # Mei's model images only rays with x_s.z > -ξ, and a detector sees only the sensor area.
+            points = transform_points(transforms[sensor], state[indexes, :3])
+            pixels = h(state[indexes])
+            visible = (
+                (points[:, 2] / points.square().sum(-1).sqrt() > -intrinsics.xi)
+                & (pixels >= 0).all(1)
+                & (
+                    pixels < pixels.new_tensor((intrinsics.width, intrinsics.height))
+                ).all(1)
+            )
+            indexes = indexes[visible.numpy()]
         noisy = h(state[indexes]).numpy() + rng.normal(
             scale=sigma, size=(len(indexes), len(sigma))
         )

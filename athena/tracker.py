@@ -1,0 +1,91 @@
+from collections import deque
+from collections.abc import Iterable, Mapping
+from typing import cast
+
+import numpy as np
+import torch
+from scipy.optimize import linear_sum_assignment  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from scipy.stats import chi2  # pyright: ignore[reportMissingTypeStubs]
+from torch import Tensor
+from torch.func import jacfwd
+
+from athena.config import TrackerConfig
+from athena.ekf import innovation, nis, predict, update
+from athena.models import Observation, SensorModel
+from athena.types import Estimate, Scan, Track
+
+# linear_sum_assignment rejects infinite costs that leave no full matching, so gated-out pairs get this cost and are dropped after solving.
+_GATED_OUT = 1e12
+
+
+def _initiate(
+    track_id: int,
+    t: float,
+    z: Tensor,
+    R: Tensor,
+    position: Observation,
+    config: TrackerConfig,
+) -> Track:
+    J = cast(Tensor, jacfwd(position)(z))
+    velocity = config.sigma_v0**2 * torch.eye(3, dtype=z.dtype)
+    P = cast(Tensor, torch.block_diag(J @ R @ J.mT, velocity))  # pyright: ignore[reportUnknownMemberType]
+    x = torch.cat((position(z), z.new_zeros(3)))
+    hits = deque([True], maxlen=config.confirm[1])
+    return Track(track_id, x, P, t, t, hits, config.confirm[0] <= 1)
+
+
+def run(
+    scans: Iterable[Scan], models: Mapping[str, SensorModel], config: TrackerConfig
+) -> list[Estimate]:
+    """Track over time-ordered scans; `models` is keyed by sensor (TRD §5)."""
+    tracks: list[Track] = []
+    estimates: list[Estimate] = []
+    next_id = 0
+    for t, sensor, measurements in scans:
+        model = models[sensor]
+        z = [torch.as_tensor(measurement.z) for measurement in measurements]
+        R = [torch.as_tensor(measurement.R) for measurement in measurements]
+        for track in tracks:
+            track.x, track.P = predict(track.x, track.P, t - track.t, config.q)
+            track.t = t
+
+        cost = np.full((len(tracks), len(z)), _GATED_OUT)
+        gated: dict[tuple[int, int], tuple[Tensor, Tensor, Tensor]] = {}
+        for i, track in enumerate(tracks):
+            for j in range(len(z)):
+                y, H, S = innovation(track.x, track.P, z[j], R[j], model)
+                epsilon = nis(y, S).item()
+                if epsilon < float(chi2.ppf(config.gate_prob, len(y))):  # pyright: ignore[reportUnknownMemberType]
+                    cost[i, j] = epsilon + torch.logdet(S).item()
+                    gated[i, j] = y, H, S
+        rows, columns = cast(tuple[np.ndarray, np.ndarray], linear_sum_assignment(cost))
+        assigned = {
+            int(i): int(j)
+            for i, j in zip(rows, columns, strict=True)
+            if (i, j) in gated
+        }
+
+        for i, j in assigned.items():
+            track = tracks[i]
+            track.x, track.P = update(
+                track.x, track.P, *gated[i, j][:2], R[j], gated[i, j][2]
+            )
+            track.t_update = t
+        if model.position is not None:
+            for i, track in enumerate(tracks):
+                track.hits.append(i in assigned)
+                track.confirmed |= sum(track.hits) >= config.confirm[0]
+            for j in sorted(set(range(len(z))) - set(assigned.values())):
+                tracks.append(_initiate(next_id, t, z[j], R[j], model.position, config))
+                next_id += 1
+
+        tracks = [
+            track
+            for track in tracks
+            if t - track.t_update <= config.delete_after_s
+            and torch.trace(track.P[:3, :3]).item() <= config.p_max
+        ]
+        estimates.extend(
+            (t, track.id, track.x, track.P) for track in tracks if track.confirmed
+        )
+    return estimates

@@ -68,6 +68,18 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the seeded simulator samples the position and velocity increments jointly so they have the covariance used by the filter. It generates the TRD §8 sensor rates and adds one clutter measurement to one scan in twenty for each sensor.
 - *Cost:* simulator geometry and noise settings describe the synthetic scenario. Real calibration and detector settings are fitted on the Mavic3 calibration split.
 
+**ADR-021: Fit the Mavic3 sensor extrinsics on the calib split (resolves OQ-9).**
+- *Why:* the owner chose this on 2026-12-13. The mirror has no verified Mavic3 Mid360 or radar transforms, and the Mavic3 bags carry only Leica TF. Each sensor's SE(3) is fitted to Leica ground truth with Umeyama on the first 30% of the sequence, as rule 2 allows. `calib.json` records each fit and its residual as the source.
+- *Cost:* the extrinsics are estimated rather than factory-verified, and fitting them against ground truth leaves the alignment error in the eval-split metrics.
+
+**ADR-022: Build the M4 tracker and its synthetic test before M2 finishes.**
+- *Why:* the owner approved this on 2026-12-13, while OQ-9 blocked M2. The synthetic criterion needs no real data. This amends ADR-016 only for that criterion.
+- *Cost:* the real-data M4 criterion, `athena track`, the run directory and `viz.py` wait for the M2 streams.
+
+**ADR-023: The simulator emits pixel detections only for rays the camera can image.**
+- *Why:* the CV random walk can carry the target behind the camera. At x_s.z = −ξ, Mei's projection is singular, and an update there collapsed the position covariance on seed 1, with NEES about 1.6e7. A detector reports only rays with x_s.z > −ξ that land on the sensor.
+- *Cost:* the camera rate drops below 20 Hz whenever the target is out of view. On seed 7 that removes 53 of 240 pixel scans.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
