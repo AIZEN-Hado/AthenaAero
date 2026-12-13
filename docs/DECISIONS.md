@@ -83,8 +83,9 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | The corrected CLI authenticated with `KAGGLE_API_TOKEN` and submitted [probe v1](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120661612). |
 | OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
 | OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | Yes. Verified dispatch, watch and artifact download in [run 49115159056](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056). |
-| OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | open |
-| OQ-5 | DATA §3 Q1–Q7 | M2, M6 and M7 | open |
+| OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | Kaggle verified the Mavic3 exports and both bags at the inventoried revision. The mirror lacks a verified set of Mavic3 rig extrinsics (OQ-9). |
+| OQ-5 | DATA §3 Q1–Q7 | M2, M6 and M7 | Q1–Q4 recorded in DATA §4. Q7 is blocked on OQ-9. Q5 and Q6 are scheduled for M6 and M7. |
 | OQ-6 | Which milestone sequencing rule applies? | Owner | Follow PLAN's scheduled overlaps (ADR-016). |
 | OQ-7 | Which milestone owns each discovery question? | Owner | M2 owns Q1–Q4 and Q7, M6 owns Q5, and M7 owns Q6 (ADR-016). |
 | OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |
+| OQ-9 | Where can we get verified Mavic3 Mid360 and radar transforms to the left optical camera? PLAN M2 and TRD §6 require these transforms in `calib.json`. The mirror provides a Mavic2 radar CAD estimate, and the Mavic3 bag inspection found only Leica TF records. | Owner | Open. Provide a verified calibration or decide whether to add a calib-split extrinsic fit. [Mavic3 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) |
