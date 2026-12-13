@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-13
-**Milestone:** M1 Kaggle bridge implemented. Local checks and push CI passed. The corrected CLI install still needs a remote probe.
+**Milestone:** M1 Kaggle bridge authenticated and submitted its first kernel. The Python 3.13 package fix needs a remote probe.
 **Branch:** `main`
 
 ## Done
@@ -15,18 +15,15 @@
 - M1 local checks: Ruff format reported `3 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.15s`. The package wheel imports on Python 3.12, and the workflow's render step produced valid probe metadata and Python source.
 - [M1 push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49114603089) succeeded. GitHub CLI dispatch, run monitoring, and artifact download worked.
 - After the CLI dependency fix, Ruff format reported `3 files left unchanged`, Ruff lint reported `All checks passed!`, Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `1 passed in 0.08s`.
+- The CLI fix passed [push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120647945), and the refreshed token authenticated successfully. The package wheel built and imported on Python 3.13 after updating the version constraint. The full local check chain repeated the same summary lines.
 
 ## Next
 
-- Retry and verify the M1 `probe` job with the corrected CLI install, then start **M2 Data discovery and extraction** (`docs/PLAN.md` §1).
-
-## Waiting on the owner
-
-- O1: Kaggle phone verification. The probe checks the GPU and internet access that depend on it.
+- Retry and verify the M1 `probe` job with the corrected package metadata, then start **M2 Data discovery and extraction** (`docs/PLAN.md` §1).
 
 ## Results so far
 
-The [first probe](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49114634798), [retry](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056), and [probe after the token refresh](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49118571817) stopped at the auth check before kernel submission. The latest runner installed `python-dateutil` 4.0.0, the same version in the local reproduction of the CLI startup crash. With `six==1.17.0` installed, `kaggle --version` reported `Kaggle CLI 2.2.5`. Token validity is pending a corrected run.
+The [first submitted probe](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120661612) reached Kaggle and cloned the exact commit. Package installation stopped because the worker ran Python 3.13.16 outside the original version constraint. ADR-015 records the package fix.
 
 Kaggle environment and tracking results are pending.
 

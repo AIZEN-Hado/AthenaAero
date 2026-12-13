@@ -56,11 +56,15 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* Kaggle CLI 2.2.5 imports `six` without declaring it. A version check runs before the authenticated commands so CLI startup failures have their own diagnostic. [Kaggle CLI changelog](https://github.com/Kaggle/kaggle-cli/blob/main/CHANGELOG.md)
 - *Cost:* the workflow installs one additional CLI dependency.
 
+**ADR-015: Include Python 3.13 in the package's supported versions.**
+- *Why:* the first submitted Kaggle GPU probe ran on Python 3.13.16, which the package constraint in ADR-013 excluded. The development environment, CI and Python syntax target use 3.11. [Kaggle probe run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120661612)
+- *Cost:* the lockfile also resolves dependencies for Python 3.13.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | Three runs stopped at the auth check, including one after the token refresh. Token validity is pending a rerun with the corrected CLI install (ADR-014). |
+| OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | The corrected CLI authenticated with `KAGGLE_API_TOKEN` and submitted [probe v1](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49120661612). |
 | OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
 | OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | Yes. Verified dispatch, watch and artifact download in [run 49115159056](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056). |
 | OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | open |
