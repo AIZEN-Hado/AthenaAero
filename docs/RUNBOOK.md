@@ -22,7 +22,7 @@ GitHub Actions sends each job to Kaggle, waits for it, and uploads allowlisted r
 - **Concurrency:** one run per job name.
 
 **Steps:**
-1. Check out the repo, set up Python 3.11, and run `pip install kaggle==2.2.5`.
+1. Check out the repo, set up Python 3.11, and run `pip install kaggle==2.2.5 six==1.17.0`. Check `kaggle --version` before loading credentials. [Kaggle CLI changelog](https://github.com/Kaggle/kaggle-cli/blob/main/CHANGELOG.md)
 2. **Render the metadata:** substitute `${KAGGLE_USERNAME}` and `${GITHUB_SHA}` into `kaggle/<job>/kernel-metadata.json.tmpl` and `main.py`, writing to `build/<job>/`.
 3. **Auth check:** run `kaggle kernels list --mine --page-size 1`, with `KAGGLE_API_TOKEN` taken from the secret. If that fails, the job fails with a clear message (see §5).
 4. Run `kaggle kernels push -p build/<job>` with the requested timeout in seconds.

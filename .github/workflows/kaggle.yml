@@ -34,7 +34,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install Kaggle CLI
-        run: pip install kaggle==2.2.5
+        run: |
+          pip install kaggle==2.2.5 six==1.17.0
+          kaggle --version
       - name: Render kernel
         run: |
           mkdir -p out "build/$KERNEL_JOB"

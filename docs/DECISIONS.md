@@ -52,13 +52,17 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the Kaggle image uses Python 3.12, and kernels install AthenaAero from its source commit. Local development, CI and the Python language target use 3.11. [Kaggle image releases](https://github.com/Kaggle/docker-python/releases)
 - *Cost:* the lockfile covers both interpreter versions.
 
+**ADR-014: Pin `six` in the Kaggle CLI environment.**
+- *Why:* Kaggle CLI 2.2.5 imports `six` without declaring it. A version check runs before the authenticated commands so CLI startup failures have their own diagnostic. [Kaggle CLI changelog](https://github.com/Kaggle/kaggle-cli/blob/main/CHANGELOG.md)
+- *Cost:* the workflow installs one additional CLI dependency.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | open |
+| OQ-1 | Does the pinned Kaggle CLI accept `KAGGLE_API_TOKEN`, or does it need `KAGGLE_USERNAME` + `KAGGLE_KEY`? | M1 `probe` | Three runs stopped at the auth check, including one after the token refresh. Token validity is pending a rerun with the corrected CLI install (ADR-014). |
 | OQ-2 | Is the repo public (ADR-006 main path) or private (fallback)? | Owner | Public, verified through the GitHub repository API on 2026-12-13 |
-| OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | open |
+| OQ-3 | Can the agent run `gh workflow run` in its session? | M1 | Yes. Verified dispatch, watch and artifact download in [run 49115159056](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49115159056). |
 | OQ-4 | Is the Hugging Face repo id `Yuan-Shenghai/MMAUD` reachable from Kaggle, and is it the complete mirror? | M2 `extract` | open |
 | OQ-5 | DATA §3 Q1–Q7 | M2 | open |
 | OQ-6 | AGENTS.md requires completing each milestone before starting the next. PLAN §1 schedules M3 during the M2 Kaggle wait, and PLAN §2 shows the same overlap. Which sequencing rule applies? | Owner | open |
