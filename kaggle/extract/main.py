@@ -114,13 +114,11 @@ def bag_connections(source: BinaryIO) -> dict[str, str]:
 
 
 def frame_evidence(path: Path) -> dict[str, object]:
-    from rosbags.rosbag1 import Reader
-    from rosbags.typesys import Stores, get_typestore
+    from rosbags.highlevel import AnyReader
 
-    types = get_typestore(Stores.ROS1_NOETIC)
     point_frames: dict[str, set[str]] = defaultdict(set)
     transform_pairs: dict[tuple[str, str], int] = defaultdict(int)
-    with Reader(path) as reader:
+    with AnyReader([path]) as reader:
         connections = [
             link
             for link in reader.connections
@@ -129,7 +127,7 @@ def frame_evidence(path: Path) -> dict[str, object]:
         ]
         if connections:
             for link, _, payload in reader.messages(connections=connections):
-                message = types.deserialize_ros1(payload, link.msgtype)
+                message = reader.deserialize(payload, link.msgtype)
                 if link.topic in {"/tf", "/tf_static"}:
                     for transform in message.transforms:
                         transform_pairs[
