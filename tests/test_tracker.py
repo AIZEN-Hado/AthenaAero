@@ -1,4 +1,5 @@
 from collections import defaultdict
+from dataclasses import replace
 
 import numpy as np
 import torch
@@ -9,7 +10,8 @@ from athena.sim import simulate
 from athena.tracker import run
 from athena.types import Measurement, Scan
 
-CONFIG = load_config().tracker
+# Unit tests pin the lifecycle values they exercise; the tuned defaults may change.
+CONFIG = replace(load_config().tracker, confirm=(3, 5), delete_after_s=1.0)
 IDENTITY = (torch.eye(3, dtype=torch.float64), torch.zeros(3, dtype=torch.float64))
 R = 0.01 * np.eye(3)
 
