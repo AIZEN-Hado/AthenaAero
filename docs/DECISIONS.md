@@ -124,6 +124,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* AGENTS keeps heavy, GPU-only dependencies out of `athena/`. TensorRT 11 removed the FP16 builder flags (networks are always strongly typed), so FP16 means an offline ModelOpt AutoCast of the ONNX and then a normal build. [TensorRT 10→11 migration](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-python-api-patterns.html). The probe verified that `tensorrt-cu13` installs and imports on Kaggle.
 - *Cost:* each kernel installs these at run time, and the FP16 engine's precision is whatever AutoCast chooses.
 
+**ADR-032: Fit the radar by searching its mount and clock instead of assuming them (supersedes ADR-025).**
+- *Why:* the owner asked for a real radar calibration on 2026-12-14, not a made-up one. The CAD parallel-mount prior had already failed for the cameras, which point at the sky. Placing the radar at the LiDAR origin, the method scores all 24 axis-aligned mounts against Leica on the calib split. One mount (a 180° rotation about vertical) hit 115 cluster frames; the others hit at most 101, and a shifted-GT null hit 0–28. A seeded robust Umeyama, pre-gated at `inlier_m` with a robust gate of `inlier_m / 2` (a looser gate kept every pair and drove δ to its bound), plus the TRD §7 offset search, gives δ = −311 ms (answering DATA Q5: the radar does not share the clock), 144 of 192 inlier frames, RMS 0.257 m, a radar origin 0.197 m from the LiDAR, and 95% bootstrap bounds of 4.3° and 6 cm. Evidence: `runs/20261214T-radar-calibration/`.
+- *Cost:* the rotation is fitted at near range (≤ 7 m) and extrapolated to eval ranges (median 18 m), where 4.3° is about 1.35 m. LiDAR + radar gains coverage but loses accuracy.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

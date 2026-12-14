@@ -63,7 +63,7 @@ def test_mavic3_stream_schema_and_time() -> None:
     np.testing.assert_array_equal(T_SB[3], [0, 0, 0, 1])
     # A clutter-dominated fit had an RMS of 0.54 m; the tuned fit is near 0.06 m.
     assert calib["lidar"]["source"]["rms_residual_m"] < 0.15
-    assert calib["radar"]["T_SB"] is None
+    assert calib["radar"]["source"]["rms_residual_m"] < 0.5
     camera = np.array(calib["camera"]["T_SB"])
     np.testing.assert_allclose(camera[:3, :3] @ camera[:3, :3].T, np.eye(3), atol=1e-9)
     assert calib["camera"]["source"]["rms_bearing_deg"] < 1.0

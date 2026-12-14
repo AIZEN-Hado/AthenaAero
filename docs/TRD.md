@@ -235,8 +235,8 @@ voxel_m = 0.5
 static_frac = 0.6
 cluster_radius_m = 0.6
 min_points = 3
-sigma_floor_m = 0.05
-max_std_m = inf         # radar is not fused (ADR-025)
+sigma_floor_m = 0.15    # calib radar fit RMS 0.257 m over 3 axes (tuning log)
+max_std_m = inf         # no size filter for radar clusters
 
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
