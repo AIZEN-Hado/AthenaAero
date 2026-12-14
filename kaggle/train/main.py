@@ -206,6 +206,7 @@ def main() -> None:
                 "-m",
                 "pip",
                 "install",
+                "--force-reinstall",
                 "--no-deps",
                 f"athenaaero @ git+https://github.com/AIZEN-Hado/athenaaero@{sha}",
             ],
