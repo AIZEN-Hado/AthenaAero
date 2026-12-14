@@ -152,7 +152,9 @@ def camera_stream(
         max_workers=16,
     )
 
-    model = RFDETRNano(pretrain_weights=str(checkpoint))
+    model = RFDETRNano(
+        pretrain_weights=str(checkpoint), resolution=config.camera.train_resolution
+    )
     z, R, score, counts = [], [], [], []
     for path in images:
         # The left camera is the first `width` columns of the stereo image (DATA §4).

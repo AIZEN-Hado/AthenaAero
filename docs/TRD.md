@@ -220,6 +220,7 @@ kappa = 0.15
 score_min = 0.4
 drone_diameter_m = 0.5  # nominal Mavic3 span with propellers, for auto-label boxes (TRD §10)
 train_epochs = 20
+train_resolution = 768  # px, divisible by 32; far drones are ~15 px wide in 1280 px frames
 
 [detect.lidar]
 voxel_m = 0.5

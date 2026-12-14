@@ -41,6 +41,7 @@ class CameraConfig:
     score_min: float
     drone_diameter_m: float
     train_epochs: int
+    train_resolution: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,8 +121,10 @@ def _validate(config: Config) -> None:
     }.items():
         if not _finite(value) or not 0 <= value <= 1:
             raise ConfigError(f"{key} must be between zero and one, inclusive")
-    if type(config.camera.train_epochs) is not int or config.camera.train_epochs < 1:
-        raise ConfigError("camera.train_epochs must be a positive integer")
+    for key in ("train_epochs", "train_resolution"):
+        value = getattr(config.camera, key)
+        if type(value) is not int or value < 1:
+            raise ConfigError(f"camera.{key} must be a positive integer")
     if config.detect.keys() != {"lidar", "radar"}:
         raise ConfigError("detect must contain lidar and radar sections")
     for sensor, detect in config.detect.items():

@@ -144,14 +144,20 @@ def train(sha: str, working: Path) -> dict[str, object]:
         (folder / "_annotations.coco.json").write_text(json.dumps(coco))
 
     output = working / "model"
-    RFDETRNano().train(
+    resolution = config.camera.train_resolution
+    RFDETRNano(resolution=resolution).train(
         dataset_dir=str(dataset),
         epochs=config.camera.train_epochs,
-        batch_size=8,
+        # Effective batch 8 at 768 px within 16 GB of GPU memory.
+        batch_size=4,
+        grad_accum_steps=2,
         output_dir=str(output),
         run_test=False,
     )
-    model = RFDETRNano(pretrain_weights=str(output / "checkpoint_best_total.pth"))
+    model = RFDETRNano(
+        pretrain_weights=str(output / "checkpoint_best_total.pth"),
+        resolution=resolution,
+    )
     model.export(output_dir=str(output))
 
     found = matched = predicted = 0
@@ -211,7 +217,7 @@ def main() -> None:
                 "-m",
                 "pip",
                 "install",
-                "rfdetr[train,loggers]",
+                "rfdetr[train,loggers,onnx]",
                 "huggingface_hub",
             ],
             check=True,
