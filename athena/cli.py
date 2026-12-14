@@ -17,7 +17,7 @@ from athena.data.streams import Stream, read_ground_truth, read_stream, scans
 from athena.metrics import evaluate
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
-from athena.types import Scan
+from athena.types import CameraIntrinsics, Scan
 
 
 def _timed(
@@ -54,7 +54,28 @@ def track(
             )
         streams[sensor] = read_stream(directory / f"{sensor}.npz")
         T_SB = torch.tensor(calib[sensor]["T_SB"], dtype=torch.float64)
-        models[sensor] = sensor_model(streams[sensor].kind, (T_SB[:3, :3], T_SB[:3, 3]))
+        camera = calib["camera"]
+        intrinsics = CameraIntrinsics(
+            *(
+                camera[key]
+                for key in (
+                    "xi",
+                    "fx",
+                    "fy",
+                    "cx",
+                    "cy",
+                    "k1",
+                    "k2",
+                    "p1",
+                    "p2",
+                    "width",
+                    "height",
+                )
+            )
+        )
+        models[sensor] = sensor_model(
+            streams[sensor].kind, (T_SB[:3, :3], T_SB[:3, 3]), intrinsics
+        )
         # The fitted clock offset maps sensor time onto GT time; offsets_s adds an injected shift (TRD §7).
         offsets_s[sensor] = calib[sensor]["source"]["time_offset_s"] + offsets.get(
             sensor, getattr(config.offsets_s, sensor)
