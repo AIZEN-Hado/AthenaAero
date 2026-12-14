@@ -19,19 +19,36 @@ Leica GT ───────────────────────�
 
 ## Results
 
-Mavic3, eval split (the last 70%), from `runs/20261213T193208Z-lidar-sizefilter/`. Every number comes from a recorded run in `runs/`.
+Mavic3 eval split (the last 70%), from `runs/20261214T213432Z-runpod-m7/results.json`. Calibration, clock offsets, tuning and detector training used the first 30% only. Every number comes from a recorded run.
 
-| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES |
-|---|---|---|---|---|---|
-| LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.08 |
-| Radar | blocked: no verified radar extrinsic (ADR-025) | | | | |
-| LiDAR + radar | blocked (ADR-025) | | | | |
-| Radar + camera | blocked (ADR-025, camera extrinsic pending) | | | | |
-| LiDAR + radar + camera | blocked (ADR-025, camera extrinsic pending) | | | | |
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Tracker p99 (ms) |
+|---|---|---|---|---|---|---|
+| LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.1 | 2.1 |
+| LiDAR + radar | 0.656 | 0.718 | 9 | 12.6 | 12.8 | 2.0 |
+| LiDAR + camera | 0.410 | 0.524 | 1 | 10.1 | 9.4 | 5.8 |
+| LiDAR + radar + camera | 0.638 | 0.801 | 13 | 12.6 | 15.1 | 6.4 |
+| Radar + camera | pending (not run before the pod was released) | | | | | |
 
-- **Extrinsic:** the LiDAR is fitted to Leica on the calib split with an RMS of 0.062 m and a clock offset of −51.6 ms. Kaggle and a local run give identical values.
-- **Where it falls short:** LiDAR detects the drone in about half the eval frames, which limits coverage. The remaining false tracks are drone-sized clusters, so geometry can't reject them; camera classification is the planned fix. NEES below 3 means the filter is conservative.
-- **Latency and memory:** on 2 pinned cores of an i7-1255U (`taskset -c 0,1`, 2 torch threads; `runs/20261214T185749Z-bench-2core/`): p50 0.13 ms and p99 2.83 ms per scan, 64.6× real time, 378 MB peak RSS. That meets the TRD §9 budgets (≤ 10 ms, ≥ 5×, < 1 GB). This is not yet measured on a 2-vCPU Codespace, whose cores are likely slower. The first scan adds a one-off PyTorch warm-up of about 1.4 s.
+**What the table shows:**
+- **Each sensor added more coverage.** LiDAR sees the drone in about half the eval frames. Radar fills its gaps (coverage 0.43 → 0.72), and all three sensors reach 0.80.
+- **The camera is the most accurate addition.** It raises coverage, cuts ID switches to 1, and keeps p99 under the 10 ms budget.
+- **Radar trades accuracy for coverage.** Its rotation is known only to ±4.3° (95% bootstrap). It was fitted at near range (≤ 7 m) and is used at about 18 m in the eval split, which amounts to about 1.35 m of error and explains the higher RMSE, ID switches and NEES (ADR-032). Calibrating the radar at longer range is the clear next step.
+- **False tracks stay at about 10–13 per minute.** They are drone-sized LiDAR clusters. Camera pixels update tracks but cannot start or veto them, so a camera-confirmed track gate is the next fix.
+
+### Calibration (calib split; LiDAR and camera agree to the last digit locally, on Kaggle and on RunPod; radar locally and on RunPod)
+
+| Sensor | Method | Clock offset | Fit |
+|---|---|---|---|
+| LiDAR → Leica | robust Umeyama + offset search (ADR-021) | -51.6 ms | RMS 0.062 m, 91/110 frames |
+| Camera (left fisheye) | Wahba rotation on bearings, centre at the LiDAR (ADR-029) | -110 ms | RMS 0.34°, median 2.8 px |
+| Radar | 24-mount search + seeded robust Umeyama (ADR-032) | -311 ms | RMS 0.257 m, 144/192 frames |
+
+### Camera detector (RF-DETR Nano, 768 px)
+
+- **Training:** 865 labelled calib frames. Labels are Leica GT projected through the fitted camera (ADR-030). The validation recall is 0.92 on far, small drones (median 15 px).
+- **TensorRT 11.5 FP16 (NVIDIA RTX A4000):** p50 5.14 ms, about 195 FPS (target ≥ 30). An RTX A4000 on RunPod stands in for the planned T4.
+- **ONNX Runtime CPU, 2 threads:** p50 1021 ms. At 768 px the detector needs a GPU; the tracker does not.
+- **Camera stream:** 4202 detections in 4195 of 5091 frames.
 
 ### Time sync: LiDAR clock offset injection
 

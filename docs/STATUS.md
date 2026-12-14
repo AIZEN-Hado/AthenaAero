@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-14
-**Milestone:** M6 time sync done (ADR-028). M2–M5 are done for LiDAR. `main` is at the CI- and Kaggle-verified `c6173a4`.
+**Milestone:** M7 done (detector, TensorRT benchmark, camera stream) and M8's real-data ablation recorded, with LiDAR, radar (ADR-032) and camera fused.
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -41,11 +41,14 @@
 
 ## Next
 
-- Merge `m2-extract` into `main` once the owner accepts M2.
-- Remaining false tracks are drone-sized, so geometry can't separate them. Camera classification (M7) is the fix, and it needs a verified camera extrinsic first.
-- Read the `train` result ([run 49342489981](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49342489981)), then dispatch `infer`, whose `bench.json` and `camera.npz` complete M7.
+- Gate track confirmation on camera detections to cut the drone-sized LiDAR false tracks (10–13 per minute).
+- Calibrate the radar at longer range; its 4.3° rotation uncertainty costs about 1.35 m at the eval range of about 18 m.
+- Run the `radar + camera` ablation (pending), plus `viz.py` and a replay GIF.
+- Benchmark on a 2-vCPU Codespace and a T4.
 
 ## Results so far
+
+**M7 and the ablation on RunPod** (`runs/20261214T213432Z-runpod-m7/results.json`): an RTX A4000 secure pod at $0.25/h, about 2.35 h, spending **$0.60 of the owner's $3 project budget**, then terminated. The pod reproduced the extract digit for digit. Training needed four fixes: the `rfdetr[train,loggers,onnx]` extras, `torchvision` resolved together with `rfdetr`, a 768 px resolution (calib-valid drones have a median width of 15 px), and a forced reinstall of `athena`. Results: calib-valid recall 0.92; TensorRT 11.5 FP16 p50 5.14 ms (about 195 FPS); ONNX Runtime CPU on 2 threads p50 1021 ms; camera detections 4202 in 4195 of 5091 frames. Eval-split ablation: LiDAR RMSE 0.275 m with coverage 0.431; + radar 0.656 m and 0.718; + camera 0.410 m and 0.524 with 1 ID switch; all three 0.638 m and 0.801. The README has the full table.
 
 The [successful probe](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49121056615) verified `KAGGLE_API_TOKEN`, Python 3.13.16, two Tesla T4 GPUs, driver CUDA support through 13.0, and 20,940,558,336 free bytes. TensorRT 11.5.0.63 installed and imported. The run reports are in `runs/20261213T142332Z-kaggle-probe/`.
 
