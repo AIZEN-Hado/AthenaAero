@@ -87,8 +87,11 @@ def tensorrt_fp16(onnx: Path, work: Path) -> dict[str, object]:
 def onnxruntime_cpu(onnx: Path) -> dict[str, object]:
     import onnxruntime
 
+    # Two threads match the TRD §9 2-core CPU budget; the default oversubscribes shared hosts.
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads, options.inter_op_num_threads = 2, 1
     session = onnxruntime.InferenceSession(
-        str(onnx), providers=["CPUExecutionProvider"]
+        str(onnx), options, providers=["CPUExecutionProvider"]
     )
     inputs = {
         item.name: np.random.default_rng(0).random(
@@ -104,7 +107,7 @@ def onnxruntime_cpu(onnx: Path) -> dict[str, object]:
         milliseconds.append(1000 * (perf_counter() - started))
     return {
         "p50_ms": float(np.percentile(milliseconds, 50)),
-        "cpus": os.cpu_count(),
+        "threads": 2,
         "runs": len(milliseconds),
     }
 
@@ -212,6 +215,8 @@ def main() -> None:
                 "pip",
                 "install",
                 "rfdetr",
+                # Same resolver run, so torchvision is built for the torch rfdetr installs.
+                "torchvision",
                 "huggingface_hub",
                 "onnxruntime",
                 "tensorrt-cu13",

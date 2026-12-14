@@ -219,6 +219,7 @@ def main() -> None:
                 "pip",
                 "install",
                 "rfdetr[train,loggers,onnx]",
+                "torchvision",
                 "huggingface_hub",
             ],
             check=True,
