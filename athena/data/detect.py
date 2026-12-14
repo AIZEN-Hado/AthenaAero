@@ -3,6 +3,7 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -61,3 +62,24 @@ def cluster_positions(
     largest_std = np.sqrt(np.linalg.eigvalsh(covariance)[:, -1])
     keep = (counts >= min_points) & (largest_std <= max_std_m)
     return centroids[keep], covariance[keep]
+
+
+def dark_blobs(
+    image: NDArray[np.float64],
+    background: NDArray[np.float64],
+    dark: float,
+    sky: float,
+    count: int,
+) -> NDArray[np.float64]:
+    """Pixel `(u, v)` centroids of the darkest blobs on bright sky, darkest first."""
+    # Dilation merges the fragments a thin drone silhouette breaks into.
+    mask = ndimage.binary_dilation((image < dark) & (background > sky), iterations=4)
+    labels, found = cast(tuple[NDArray[np.int32], int], ndimage.label(mask))
+    if not found:
+        return np.empty((0, 2))
+    indexes = np.arange(1, found + 1)
+    darkness = np.asarray(ndimage.minimum(image, labels, indexes))
+    centroids = np.asarray(
+        ndimage.center_of_mass(mask, labels, indexes), dtype=np.float64
+    )
+    return centroids[np.argsort(darkness)[:count], ::-1]

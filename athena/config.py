@@ -55,6 +55,9 @@ class DetectConfig:
 class AlignConfig:
     inlier_m: float
     offset_bound_s: float
+    camera_dark: float
+    camera_sky: float
+    camera_inlier_deg: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +95,7 @@ def _validate(config: Config) -> None:
         "camera.kappa": config.camera.kappa,
         "align.inlier_m": config.align.inlier_m,
         "align.offset_bound_s": config.align.offset_bound_s,
+        "align.camera_inlier_deg": config.align.camera_inlier_deg,
         "metrics.d_cov": config.metrics.d_cov,
         "metrics.d_match": config.metrics.d_match,
     }
@@ -108,6 +112,8 @@ def _validate(config: Config) -> None:
             raise ConfigError(f"{key} must be between zero and one, exclusive")
     for key, value in {
         "camera.score_min": config.camera.score_min,
+        "align.camera_dark": config.align.camera_dark,
+        "align.camera_sky": config.align.camera_sky,
     }.items():
         if not _finite(value) or not 0 <= value <= 1:
             raise ConfigError(f"{key} must be between zero and one, inclusive")

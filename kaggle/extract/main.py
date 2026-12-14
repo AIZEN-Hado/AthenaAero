@@ -336,6 +336,73 @@ def fit_extrinsic(
     }
 
 
+def fit_camera(
+    paths: list[Path], gt_t, gt_p, lidar: dict, intrinsics, align
+) -> dict[str, object]:
+    import matplotlib.image as mpimg
+    import torch
+
+    from athena.align import interpolate, robust_rotation
+    from athena.data.detect import dark_blobs
+    from athena.geometry import omni_project, omni_ray
+
+    T = np.array(lidar["T_SB"])
+    # The camera shares the rig with the LiDAR; their lever arm is centimetres at 10 m range (ADR-029).
+    centre = -T[:3, :3].T @ T[:3, 3]
+    times = np.array([float(path.stem) for path in paths])
+    # The left camera is the first `width` columns of the side-by-side stereo image (DATA §4).
+    gray = np.stack(
+        [mpimg.imread(path)[:, : intrinsics.width].mean(axis=2) for path in paths]
+    )
+    background = np.median(gray, axis=0)
+    blobs = [
+        dark_blobs(image, background, align.camera_dark, align.camera_sky, 3)
+        for image in gray
+    ]
+    frame = np.repeat(np.arange(len(blobs)), [len(blob) for blob in blobs])
+    pixels = np.concatenate(blobs)
+    bearing = omni_ray(torch.tensor(pixels), intrinsics).numpy()
+    bearing /= np.linalg.norm(bearing, axis=1, keepdims=True)
+    inlier_rad = np.radians(align.camera_inlier_deg)
+
+    def fit(delta: float):
+        world = interpolate(gt_t, gt_p, times[frame] + delta) - centre
+        world /= np.linalg.norm(world, axis=1, keepdims=True)
+        R, inliers = robust_rotation(world, bearing, frame, inlier_rad)
+        return delta, R, inliers, world
+
+    bound = align.offset_bound_s
+    delta, R, inliers, world = max(
+        (fit(delta) for delta in np.arange(-bound, bound + 1e-9, 0.01)),
+        key=lambda result: len(result[2]),
+    )
+    rotated = world[inliers] @ R.T
+    angle = np.degrees(
+        np.arctan2(
+            np.linalg.norm(np.cross(rotated, bearing[inliers]), axis=1),
+            np.sum(rotated * bearing[inliers], axis=1),
+        )
+    )
+    pixel_error = np.linalg.norm(
+        omni_project(torch.tensor(rotated), intrinsics).numpy() - pixels[inliers],
+        axis=1,
+    )
+    T_SB = np.eye(4)
+    T_SB[:3, :3], T_SB[:3, 3] = R, -R @ centre
+    return {
+        "T_SB": T_SB.tolist(),
+        "source": {
+            "method": "robust Wahba rotation to Leica bearings; centre = LiDAR origin (ADR-029)",
+            "window_s": [float(gt_t[0]), float(times.max())],
+            "time_offset_s": float(delta),
+            "inlier_frames": len(inliers),
+            "candidate_frames": len(np.unique(frame)),
+            "rms_bearing_deg": float(np.sqrt(np.mean(angle**2))),
+            "median_pixel_error": float(np.median(pixel_error)),
+        },
+    }
+
+
 def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
     import shutil
     from urllib.request import urlopen
@@ -345,6 +412,7 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
 
     from athena.config import load_config
     from athena.data.streams import read_ground_truth, write_stream
+    from athena.types import CameraIntrinsics
 
     config_path = directory / "athena.toml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -357,13 +425,28 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
     repo_id = "Yuan-Shenghai/MMAUD"
     api = HfApi()
     revision = api.dataset_info(repo_id, token=False).sha
-    images = sorted(
-        path
-        for path in api.list_repo_files(
-            repo_id, repo_type="dataset", revision=revision, token=False
-        )
-        if path.startswith(f"{SEQUENCE}/image/")
+    listing = api.list_repo_files(
+        repo_id, repo_type="dataset", revision=revision, token=False
     )
+    images = sorted(
+        (path for path in listing if path.startswith(f"{SEQUENCE}/image/")),
+        key=lambda path: float(Path(path).stem),
+    )
+    gt_times = np.sort(
+        [
+            float(Path(path).stem)
+            for path in listing
+            if path.startswith(f"{SEQUENCE}/ground_truth/")
+        ]
+    )
+    cutoff = gt_times[0] + config.split.calib_fraction * (gt_times[-1] - gt_times[0])
+    calib_images = [
+        path for path in images if gt_times[0] <= float(Path(path).stem) < cutoff
+    ]
+    camera_frames = [
+        calib_images[index]
+        for index in np.linspace(0, len(calib_images) - 1, 300, dtype=int)
+    ]
     samples = [
         images[index] for index in np.linspace(0, len(images) - 1, 20, dtype=int)
     ]
@@ -376,7 +459,8 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
             for folder in ("lidar_360", "radar_enhance_pcl", "ground_truth")
         ]
         + [LEFT_CAMERA]
-        + samples,
+        + samples
+        + camera_frames,
         local_dir=directory,
         token=False,
     )
@@ -408,7 +492,6 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
             "p2": p2,
             "width": width,
             "height": height,
-            "source": f"{LEFT_CAMERA}: cam0.intrinsics, distortion_coeffs, resolution",
         },
     }
     report: dict[str, object] = {"revision": revision, "gt_samples": len(gt_t)}
@@ -431,6 +514,22 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
             "detections": len(stream.z),
             "fit": calib[sensor]["source"],
         }
+    camera_fit = fit_camera(
+        [directory / path for path in camera_frames],
+        gt_t,
+        gt_p,
+        calib["lidar"],
+        CameraIntrinsics(xi, fx, fy, cx, cy, k1, k2, p1, p2, width, height),
+        config.align,
+    )
+    calib["camera"] |= {
+        "T_SB": camera_fit["T_SB"],
+        "source": {
+            "intrinsics": f"{LEFT_CAMERA}: cam0.intrinsics, distortion_coeffs, resolution",
+            **camera_fit["source"],
+        },
+    }
+    report["camera"] = {"fit": camera_fit["source"]}
     (streams / "calib.json").write_text(json.dumps(calib, indent=2) + "\n")
 
     sample_directory = working / "samples"

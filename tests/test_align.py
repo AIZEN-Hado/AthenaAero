@@ -3,7 +3,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 from scipy.spatial.transform import Rotation
 
-from athena.align import interpolate, robust_umeyama, time_offset, umeyama
+from athena.align import (
+    interpolate,
+    robust_rotation,
+    robust_umeyama,
+    time_offset,
+    umeyama,
+)
 
 
 @given(st.integers(0, 2**32 - 1))
@@ -46,3 +52,22 @@ def test_time_offset_recovers_an_injected_offset() -> None:
     source = (truth - t) @ R + rng.normal(scale=0.02, size=truth.shape)
     # PLAN M6: synthetic recovery error within 5 ms.
     assert abs(time_offset(source, times, gt_t, gt_p, 0.5) - 0.13) <= 0.005
+
+
+def test_robust_rotation_recovers_bearings_among_clutter() -> None:
+    rng = np.random.default_rng(6)
+    R = Rotation.random(random_state=rng).as_matrix()
+    world = rng.normal(size=(40, 3))
+    world /= np.linalg.norm(world, axis=1, keepdims=True)
+    camera = world @ R.T + rng.normal(scale=1e-3, size=world.shape)
+    clutter = rng.normal(size=(80, 3))
+    source = np.concatenate((world, np.repeat(world, 2, axis=0)))
+    target = np.concatenate(
+        (camera, clutter / np.linalg.norm(clutter, axis=1, keepdims=True))
+    )
+    frame = np.concatenate((np.arange(40), np.repeat(np.arange(40), 2)))
+
+    R_fit, inliers = robust_rotation(source, target, frame, np.radians(0.5))
+
+    assert np.array_equal(np.sort(inliers), np.arange(40))
+    np.testing.assert_allclose(R_fit, R, atol=2e-3)

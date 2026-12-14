@@ -40,6 +40,9 @@ max_std_m = inf         # radar is not fused (ADR-025)
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
 offset_bound_s = 0.5   # s, time-offset search bound (TRD §7)
+camera_dark = 0.35     # drone pixels are darker than this (0–1 grey)
+camera_sky = 0.5       # where the background is brighter than this (sky)
+camera_inlier_deg = 0.5  # bearing residual for an inlier (ADR-029)
 
 [metrics]
 d_cov = 2.0

@@ -107,7 +107,7 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 
 **Ground truth** `data/streams/<seq>/gt.npz`: `t` (N,) f8, `p` (N, 3) f8 in `W`.
 
-**Calibration** `data/streams/<seq>/calib.json`: `T_SB` for each sensor as a 4×4 matrix, and the camera intrinsics `{xi, fx, fy, cx, cy, k1, k2, p1, p2, width, height}`. Each entry records where it came from (file and field). A fitted `T_SB` instead records the calib-split window, the fitted clock offset `time_offset_s` (GT time = sensor time + δ), the inlier and candidate frame counts, and the RMS and median residuals (ADR-021). An unresolved sensor stores `T_SB: null` with its status (ADR-025).
+**Calibration** `data/streams/<seq>/calib.json`: `T_SB` for each sensor as a 4×4 matrix, and the camera intrinsics `{xi, fx, fy, cx, cy, k1, k2, p1, p2, width, height}`. Each entry records where it came from (file and field). A fitted `T_SB` instead records the calib-split window, the fitted clock offset `time_offset_s` (GT time = sensor time + δ), the inlier and candidate frame counts, and the RMS and median residuals (ADR-021). An unresolved sensor stores `T_SB: null` with its status (ADR-025). The camera entry adds `T_SB` and a `source` holding the intrinsics' provenance and its fit statistics (ADR-029).
 
 **Run output** `runs/<UTC-timestamp>-<name>/`:
 - `config.toml`: the resolved configuration
@@ -238,6 +238,9 @@ max_std_m = inf         # radar is not fused (ADR-025)
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)
 offset_bound_s = 0.5   # s, time-offset search bound (TRD §7)
+camera_dark = 0.35     # drone pixels are darker than this (0–1 grey)
+camera_sky = 0.5       # where the background is brighter than this (sky)
+camera_inlier_deg = 0.5  # bearing residual for an inlier (ADR-029)
 
 [metrics]
 d_cov = 2.0

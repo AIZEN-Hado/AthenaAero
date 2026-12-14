@@ -8,12 +8,16 @@ Points = NDArray[np.float64]
 _DRAWS = 1000
 
 
+def wahba(source: Points, target: Points) -> Points:
+    """Least-squares rotation with `target ≈ R source` (Wahba's problem)."""
+    U, _, Vt = np.linalg.svd(target.T @ source)
+    return U @ np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))]) @ Vt
+
+
 def umeyama(source: Points, target: Points) -> tuple[Points, Points]:
     """Least-squares `R, t` with `target ≈ R source + t`, without scale."""
     source_mean, target_mean = source.mean(0), target.mean(0)
-    U, _, Vt = np.linalg.svd((target - target_mean).T @ (source - source_mean))
-    reflection = np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))])
-    R = U @ reflection @ Vt
+    R = wahba(source - source_mean, target - target_mean)
     return R, target_mean - R @ source_mean
 
 
@@ -53,6 +57,38 @@ def robust_umeyama(
     fit = umeyama(source[best], target[best])
     inliers = _frame_inliers(_residual(source, target, fit), frame, inlier_m)
     return *umeyama(source[inliers], target[inliers]), inliers
+
+
+def _angle(source: Points, target: Points, R: Points) -> Points:
+    # atan2 stays accurate at small angles and ignores bearing length, unlike arccos of a dot product.
+    rotated = source @ R.T
+    cross = np.linalg.norm(np.cross(rotated, target), axis=1)
+    return np.arctan2(cross, np.sum(rotated * target, axis=1))
+
+
+def robust_rotation(
+    source: Points,
+    target: Points,
+    frame: NDArray[np.int64],
+    inlier_rad: float,
+    seed: int = 0,
+) -> tuple[Points, NDArray[np.int64]]:
+    """Wahba rotation between unit bearings in RANSAC, with at most one inlier per frame."""
+    rng = np.random.default_rng(seed)
+    best = np.empty(0, dtype=np.int64)
+    for _ in range(_DRAWS):
+        sample = rng.choice(len(source), size=2, replace=False)
+        if frame[sample[0]] == frame[sample[1]]:
+            continue
+        rotation = wahba(source[sample], target[sample])
+        inliers = _frame_inliers(_angle(source, target, rotation), frame, inlier_rad)
+        if len(inliers) > len(best):
+            best = inliers
+    if len(best) < 2:
+        raise ValueError("Robust rotation found fewer than two inlier frames")
+    rotation = wahba(source[best], target[best])
+    inliers = _frame_inliers(_angle(source, target, rotation), frame, inlier_rad)
+    return wahba(source[inliers], target[inliers]), inliers
 
 
 def interpolate(t: Points, p: Points, query: Points) -> Points:

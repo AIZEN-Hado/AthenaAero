@@ -112,6 +112,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the radar half of M6 is blocked by ADR-025. The mean-NIS estimator can't meet 5 ms on the simulator: the target moves at about 1.7 m/s, so a 50 ms offset shifts it about 9 cm under about 0.7 m of radar angle noise at 35 m. The objective is flat (mean NIS 3.6–4.0 over ±0.25 s) and non-convex, and recovery missed by 12 ms. The GT-based search recovers synthetic offsets within 0.01–1.5 ms, and on real LiDAR it has a sharp minimum.
 - *Cost:* the injection experiment uses one sensor, so recovery is exact by construction. It measures the RMSE cost of an uncorrected offset, not recovery between sensors. `sensor_offset` (mean NIS) stays as a tool with its measured limit, ready for when a second sensor is fused.
 
+**ADR-029: Fit the left fisheye's rotation to Leica on the calib split, with its centre at the LiDAR origin (owner chose fitting, 2026-12-14).**
+- *Why:* MMAUD gives no Mavic3 camera extrinsic, and the CAD parallel-mount prior is wrong because the fisheyes point at the sky. With the centre fixed by the verified LiDAR fit, only the rotation remains, which is a closed-form Wahba problem on bearings and is well conditioned along the near-linear calib path. Near-black blobs on bright sky are the drone candidates, and a 2-point RANSAC keeps one inlier per frame. A 10 ms sweep finds the camera clock offset. Calib-split evidence: a sharp peak at δ = −0.11 s (79 inlier frames against a chance floor of 3–4 across ±2 s); RMS bearing error 0.34°, median reprojection 2.7 px, bootstrap 95% rotation 0.16°; Leica projected into unseen calib frames lands on the drone. Evidence: `runs/20261214T-camera-diagnostics/`.
+- *Cost:* the camera–LiDAR lever arm (centimetres) is not estimated, and a shifted-GT null still reaches 50 inliers against 79, because the drone flies back and forth.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

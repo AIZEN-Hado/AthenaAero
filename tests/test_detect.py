@@ -1,6 +1,11 @@
 import numpy as np
 
-from athena.data.detect import cluster_positions, foreground, static_voxels
+from athena.data.detect import (
+    cluster_positions,
+    dark_blobs,
+    foreground,
+    static_voxels,
+)
 
 
 def test_calibration_occupancy_counts_frames_and_clusters_foreground() -> None:
@@ -22,3 +27,14 @@ def test_size_filter_drops_clusters_wider_than_a_drone() -> None:
         np.concatenate((pole, drone)), 0.25, 3, 0.05, max_std_m=0.25
     )
     np.testing.assert_allclose(z, [drone.mean(axis=0)])
+
+
+def test_dark_blobs_merge_fragments_on_sky_and_ignore_dark_background() -> None:
+    background = np.full((40, 60), 0.8)
+    background[:, 50:] = 0.2  # a building edge: dark background, not sky
+    image = background.copy()
+    image[10, 10:13] = 0.1  # drone arm fragments a few pixels apart
+    image[14, 10:13] = 0.1
+    image[20, 55] = 0.0
+    blobs = dark_blobs(image, background, dark=0.35, sky=0.5, count=3)
+    np.testing.assert_allclose(blobs, [[11.0, 12.0]])
