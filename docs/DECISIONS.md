@@ -120,6 +120,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the mirror has no official 2D labels (DATA Q6). On the 346 local calib frames, LiDAR-track labels covered 92 frames, sat about half a box off the drone at close range (filter lag and coasting drift), and sometimes labelled frames without a drone. GT labels covered 195 frames and were tight on the drone at every range checked. Training only on the calib split stays within rule 2. Evidence: `runs/20261214T-label-diagnostics/`.
 - *Cost:* the detector learns from a GT-derived source that a deployment would not have. Its eval-split performance still comes from the tracker, which never sees GT.
 
+**ADR-031: `rfdetr`, `tensorrt-cu13` and `nvidia-modelopt[onnx]` are installed only inside the Kaggle `train` and `infer` kernels.**
+- *Why:* AGENTS keeps heavy, GPU-only dependencies out of `athena/`. TensorRT 11 removed the FP16 builder flags (networks are always strongly typed), so FP16 means an offline ModelOpt AutoCast of the ONNX and then a normal build. [TensorRT 10→11 migration](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-python-api-patterns.html). The probe verified that `tensorrt-cu13` installs and imports on Kaggle.
+- *Cost:* each kernel installs these at run time, and the FP16 engine's precision is whatever AutoCast chooses.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

@@ -67,6 +67,9 @@ def test_mavic3_stream_schema_and_time() -> None:
     camera = np.array(calib["camera"]["T_SB"])
     np.testing.assert_allclose(camera[:3, :3] @ camera[:3, :3].T, np.eye(3), atol=1e-9)
     assert calib["camera"]["source"]["rms_bearing_deg"] < 1.0
+    if (sequence / "camera.npz").exists():
+        camera_stream = read_stream(sequence / "camera.npz")
+        assert camera_stream.kind == "pixel" and camera_stream.score is not None
 
 
 def test_scans_merge_in_time_order_and_keep_empty_scans() -> None:
