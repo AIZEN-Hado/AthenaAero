@@ -206,7 +206,14 @@ def main() -> None:
             check=True,
         )
         subprocess.run(
-            [sys.executable, "-m", "pip", "install", "rfdetr", "huggingface_hub"],
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "rfdetr[train,loggers]",
+                "huggingface_hub",
+            ],
             check=True,
         )
         os.environ["HF_HUB_DISABLE_XET"] = "1"
