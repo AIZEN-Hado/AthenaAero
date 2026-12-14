@@ -31,7 +31,7 @@ Mavic3, eval split (the last 70%), from `runs/20261213T193208Z-lidar-sizefilter/
 
 - **Extrinsic:** the LiDAR is fitted to Leica on the calib split with an RMS of 0.062 m and a clock offset of −51.6 ms. Kaggle and a local run give identical values.
 - **Where it falls short:** LiDAR detects the drone in about half the eval frames, which limits coverage. The remaining false tracks are drone-sized clusters, so geometry can't reject them; camera classification is the planned fix. NEES below 3 means the filter is conservative.
-- **Latency:** p50 0.14 ms and p99 3.54 ms per scan, 58× real time. This was measured on a 12-core laptop, not yet on the 2-vCPU budget machine. The first scan adds a one-off PyTorch warm-up of about 1.5 s.
+- **Latency and memory:** on 2 pinned cores of an i7-1255U (`taskset -c 0,1`, 2 torch threads; `runs/20261214T185749Z-bench-2core/`): p50 0.13 ms and p99 2.83 ms per scan, 64.6× real time, 378 MB peak RSS. That meets the TRD §9 budgets (≤ 10 ms, ≥ 5×, < 1 GB). This is not yet measured on a 2-vCPU Codespace, whose cores are likely slower. The first scan adds a one-off PyTorch warm-up of about 1.4 s.
 
 ### Time sync: LiDAR clock offset injection
 

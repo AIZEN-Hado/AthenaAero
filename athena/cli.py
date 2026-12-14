@@ -1,5 +1,6 @@
 import argparse
 import json
+import resource
 import shutil
 import sys
 from collections.abc import Iterable, Iterator
@@ -110,6 +111,8 @@ def track(
         "p99_ms": float(np.percentile(latency_ms, 99)),
         "max_ms": float(latency_ms.max()),
         "realtime_factor": (scan_t[-1] - scan_t[0]) / wall_s,
+        # Linux reports ru_maxrss in KiB (TRD §9 memory budget).
+        "max_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
     }
     (run_directory / "latency.json").write_text(json.dumps(latency, indent=2) + "\n")
     return run_directory
