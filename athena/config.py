@@ -13,6 +13,7 @@ class TrackerConfig:
     q: float
     gate_prob: float
     confirm: tuple[int, int]
+    confirm_with: tuple[str, ...]
     delete_after_s: float
     p_max: float
     sigma_v0: float
@@ -157,6 +158,8 @@ def _validate(config: Config) -> None:
         or not 0 < tracker.confirm[0] <= tracker.confirm[1]
     ):
         raise ConfigError("tracker.confirm must contain integers satisfying 0 < M <= N")
+    if any(type(sensor) is not str for sensor in tracker.confirm_with):
+        raise ConfigError("tracker.confirm_with must contain sensor names")
     if len(config.radar.sigma) != 4 or any(
         not _finite(value) or value <= 0 for value in config.radar.sigma
     ):
@@ -181,6 +184,7 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
                 "Expected tracker, split, offsets_s, radar, camera, detect, align and metrics sections"
             )
         settings["tracker"]["confirm"] = tuple(settings["tracker"]["confirm"])
+        settings["tracker"]["confirm_with"] = tuple(settings["tracker"]["confirm_with"])
         settings["radar"]["sigma"] = tuple(settings["radar"]["sigma"])
         config = Config(
             TrackerConfig(**settings["tracker"]),

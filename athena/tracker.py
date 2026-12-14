@@ -28,13 +28,16 @@ def _initiate(
     R: Tensor,
     position: Observation,
     config: TrackerConfig,
+    sensor: str,
+    required: set[str],
 ) -> Track:
     J = cast(Tensor, jacfwd(position)(z))
     velocity = config.sigma_v0**2 * torch.eye(3, dtype=z.dtype)
     P = cast(Tensor, torch.block_diag(J @ R @ J.mT, velocity))  # pyright: ignore[reportUnknownMemberType]
     x = torch.cat((position(z), z.new_zeros(3)))
     hits = deque([True], maxlen=config.confirm[1])
-    return Track(track_id, x, P, t, t, hits, config.confirm[0] <= 1)
+    confirmed = config.confirm[0] <= 1 and required <= {sensor}
+    return Track(track_id, x, P, t, t, hits, confirmed, {sensor})
 
 
 def run(
@@ -49,6 +52,8 @@ def run(
     """
     tracks: list[Track] = []
     estimates: list[Estimate] = []
+    # Confirmation waits for an update from each required sensor that is actually fused.
+    required = set(config.confirm_with) & set(models)
     next_id = 0
     for t, sensor, measurements in scans:
         model = models[sensor]
@@ -83,6 +88,7 @@ def run(
                     track.x, track.P, y[i, j], H[i, 0], R[j], S[i, j]
                 )
                 track.t_update = t
+                track.sensors.add(sensor)
                 if nis_log is not None:
                     nis_log.append((sensor, float(epsilon[i, j])))
         else:
@@ -90,9 +96,15 @@ def run(
         if model.position is not None:
             for i, track in enumerate(tracks):
                 track.hits.append(i in assigned)
-                track.confirmed |= sum(track.hits) >= config.confirm[0]
+                track.confirmed |= (
+                    sum(track.hits) >= config.confirm[0] and required <= track.sensors
+                )
             for j in sorted(set(range(len(z))) - set(assigned.values())):
-                tracks.append(_initiate(next_id, t, z[j], R[j], model.position, config))
+                tracks.append(
+                    _initiate(
+                        next_id, t, z[j], R[j], model.position, config, sensor, required
+                    )
+                )
                 next_id += 1
 
         tracks = [

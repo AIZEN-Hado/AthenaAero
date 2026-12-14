@@ -83,7 +83,7 @@ P = (I − K H) P⁻ (I − K H)ᵀ + K R Kᵀ
    - `v = 0`
    - `P₀ = blkdiag(J R Jᵀ, σ_v0² I)`, where `J` is the inverse model's Jacobian
 6. **Lifecycle:**
-   - A track is *confirmed* once it has `M` hits within its last `N` scans from initiating sensors (default 2 of 3, tuned on the calib split).
+   - A track is *confirmed* once it has `M` hits within its last `N` scans from initiating sensors (default 2 of 3, tuned on the calib split), and has been updated by every fused sensor listed in `confirm_with`.
    - It is *deleted* when `t − t_last_update > τ_del` (default 3.0 s), or when `trace(P_pp) > P_max`.
 
 **Output.** After each scan, every confirmed track emits `Estimate(t, track_id, x, P)`. Track IDs are monotonic integers and are never reused.
@@ -200,6 +200,7 @@ The README states plainly that a T4 is a datacentre GPU, used here as a stand-in
 q = 1.0                 # m^2/s^3
 gate_prob = 0.997
 confirm = [2, 3]        # M of N
+confirm_with = []       # sensors that must update a track before it confirms (TRD §5)
 delete_after_s = 3.0
 p_max = 400.0           # m^2, trace of the position covariance
 sigma_v0 = 5.0          # m/s

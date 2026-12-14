@@ -28,6 +28,7 @@ class Track:
     t_update: float
     hits: deque[bool]
     confirmed: bool
+    sensors: set[str]
 
 
 @dataclass(frozen=True, slots=True)

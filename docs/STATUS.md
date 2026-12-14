@@ -41,7 +41,7 @@
 
 ## Next
 
-- Gate track confirmation on camera detections to cut the drone-sized LiDAR false tracks (10–13 per minute).
+- `tracker.confirm_with` is implemented and tested (default `[]`, so behaviour is unchanged). Next: one RunPod pod (~$0.45; $2.40 of the $3 budget remains) to rerun extract, train and infer, run the 2-core CPU benchmarks, and copy `camera.npz` back before terminating. Then, locally: choose the gate on the calib split, run the `radar + camera` row, and add `athena replay` (a matplotlib GIF in `viz.py`, not yet written).
 - Calibrate the radar at longer range; its 4.3° rotation uncertainty costs about 1.35 m at the eval range of about 18 m.
 - Run the `radar + camera` ablation (pending), plus `viz.py` and a replay GIF.
 - Benchmark on a 2-vCPU Codespace and a T4.

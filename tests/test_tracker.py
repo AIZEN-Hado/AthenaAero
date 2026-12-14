@@ -106,3 +106,13 @@ def test_sensor_offset_recovers_an_injected_radar_delay() -> None:
     # At 1.7 m/s a 50 ms offset moves the target ~9 cm under ~0.7 m of radar angle noise,
     # so mean NIS only resolves it to ~12 ms here (ADR-028).
     assert abs(delta + injected) <= 0.02
+
+
+def test_confirmation_waits_for_a_required_sensor() -> None:
+    scans = _pos3_scans([[(10.0, 0.0, 0.0)]] * 5)
+    lidar = sensor_model("pos3", IDENTITY)
+    gated = replace(CONFIG, confirm_with=("camera",))
+    assert run(scans, {"lidar": lidar}, gated)  # camera not fused: no gate
+    assert not run(
+        scans, {"lidar": lidar, "camera": lidar}, gated
+    )  # never updated by camera
