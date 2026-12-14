@@ -77,10 +77,10 @@ Accept:
 
 ### M6: Time sync (5:30–6:15)
 
-Build: NIS-based radar offset estimation and the offset-injection experiment (TRD §7).
+Build: the GT-based LiDAR–Leica offset search, the LiDAR offset-injection experiment, and the mean-NIS estimator kept as a tool (TRD §7, ADR-028).
 
 Accept:
-- The synthetic recovery error is ≤ 5 ms.
+- The synthetic GT-based recovery error is ≤ 5 ms.
 - On real data, a table with the injected δ, the eval RMSE and the recovery error goes into `runs/` and the README.
 
 ### M7: Camera detector (Kaggle, starts once M5 gives a calib-split LiDAR track; 4:30–7:30 wall time)

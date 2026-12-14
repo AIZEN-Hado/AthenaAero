@@ -44,4 +44,5 @@ def test_time_offset_recovers_an_injected_offset() -> None:
     times = np.arange(5, 55, 0.1)
     truth = interpolate(gt_t, gt_p, times + 0.13)
     source = (truth - t) @ R + rng.normal(scale=0.02, size=truth.shape)
-    assert abs(time_offset(source, times, gt_t, gt_p, 0.5) - 0.13) < 0.01
+    # PLAN M6: synthetic recovery error within 5 ms.
+    assert abs(time_offset(source, times, gt_t, gt_p, 0.5) - 0.13) <= 0.005

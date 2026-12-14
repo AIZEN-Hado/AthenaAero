@@ -108,6 +108,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the owner clarified on 2026-12-14 that the old ~900-line figure was meant as "use less code", not a limit. Each change should be the smallest that fully works.
 - *Cost:* nothing caps growth, so reviews have to judge whether each line is needed.
 
+**ADR-028: M6 time sync re-scoped to the LiDAR–Leica clock (owner, 2026-12-14).**
+- *Why:* the radar half of M6 is blocked by ADR-025. The mean-NIS estimator can't meet 5 ms on the simulator: the target moves at about 1.7 m/s, so a 50 ms offset shifts it about 9 cm under about 0.7 m of radar angle noise at 35 m. The objective is flat (mean NIS 3.6–4.0 over ±0.25 s) and non-convex, and recovery missed by 12 ms. The GT-based search recovers synthetic offsets within 0.01–1.5 ms, and on real LiDAR it has a sharp minimum.
+- *Cost:* the injection experiment uses one sensor, so recovery is exact by construction. It measures the RMSE cost of an uncorrected offset, not recovery between sensors. `sensor_offset` (mean NIS) stays as a tool with its measured limit, ready for when a second sensor is fused.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

@@ -7,7 +7,7 @@ import torch
 from athena.config import load_config
 from athena.models import sensor_model
 from athena.sim import simulate
-from athena.tracker import run
+from athena.tracker import run, sensor_offset
 from athena.types import Measurement, Scan
 
 # Unit tests pin the lifecycle values they exercise; the tuned defaults may change.
@@ -81,3 +81,28 @@ def test_synthetic_fusion_meets_trd_bounds() -> None:
     assert len({track_id for track_id, _, _ in matched}) == 1
     assert np.sqrt(np.mean(np.sum(errors**2, axis=1))) < 0.15
     assert 2 <= np.mean(nees) <= 4
+
+
+def test_sensor_offset_recovers_an_injected_radar_delay() -> None:
+    config = load_config()
+    scenario = simulate(config, seed=5)
+    reference = [scan for scan in scenario.scans if scan[1] != "camera"]
+    models = {
+        sensor: sensor_model(kind, scenario.transforms[sensor])
+        for sensor, kind in (("lidar", "pos3"), ("radar", "radar"))
+    }
+    injected = 0.05
+
+    def shifted(delta: float) -> list[Scan]:
+        moved = [
+            (t + injected + delta, sensor, group)
+            if sensor == "radar"
+            else (t, sensor, group)
+            for t, sensor, group in reference
+        ]
+        return sorted(moved, key=lambda scan: (scan[0], scan[1]))
+
+    delta = sensor_offset(shifted, models, config.tracker, "radar", 0.3)
+    # At 1.7 m/s a 50 ms offset moves the target ~9 cm under ~0.7 m of radar angle noise,
+    # so mean NIS only resolves it to ~12 ms here (ADR-028).
+    assert abs(delta + injected) <= 0.02

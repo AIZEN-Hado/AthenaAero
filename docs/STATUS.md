@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-14
-**Milestone:** M2 with a precise LiDAR extrinsic and LiDAR-only fusion (ADR-025). M4's synthetic criterion passed on `main` (ADR-022).
+**Milestone:** M6 time sync done (ADR-028). M2–M5 are done for LiDAR. `main` is at the CI- and Kaggle-verified `c6173a4`.
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -30,6 +30,8 @@
 - Tracker tuning: a 240-config calib-split sweep (`runs/20261213T192321Z-tune-sweep/`) chose 2-of-3 confirmation, a 3.0 s deletion time and q = 1.0. One eval run (`runs/20261213T192548Z-lidar-tuned/`) against the untuned baseline: false tracks fell from 13.6 to 9.6 per minute and coverage rose from 0.40 to 0.43, with ID switches unchanged at 2. RMSE rose from 0.145 to 0.270 m, because longer coasting keeps drifting predictions, and p99 latency rose from 14.4 to 20.0 ms. The eval split was not used to choose the values. RunPod wasn't used: no credentials are available, and the local sweep took 27 s.
 - The owner kept the tuned values. Profiling showed that 72% of tracker time went to per-pair `jacfwd` setup and 12% to `chi2.ppf`. Innovation and gating now batch all track × measurement pairs per scan. `runs/20261213T192853Z-lidar-vectorised/` reproduces the tuned run's estimates within 5e-14, with identical IDs and metrics. p99 latency fell from 19.9 to 6.1 ms, meeting the 10 ms budget, and the real-time factor rose from 28× to 53×.
 - Size filter (tuning log): eval run `runs/20261213T193208Z-lidar-sizefilter/`. False tracks went from 9.6 to 10.1 per minute and coverage from 0.429 to 0.431, while p99 latency fell to 3.5 ms. The calib gain didn't carry over, so the eval false tracks are compact objects. The local re-extraction refitted the LiDAR extrinsic: 91 of 110 inliers, an RMS of 0.062 m and δ = −0.0516 s.
+- The [Kaggle extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49153891018) with the size filter reproduced the local fit exactly (698 detections, 91 of 110 inliers, RMS 0.0621 m, δ = −0.0516 s). `pytest -m data` reported `1 passed, 30 deselected in 4.47s`, and the streams total 126,376 bytes. CI passed on `c6173a4`, and `main` was fast-forwarded to it.
+- M6 is re-scoped by the owner (ADR-028). `athena track --offset` and the `run()` NIS log are added, with `sensor_offset` kept and tested at its measured limit. The synthetic GT-based recovery test meets ≤ 5 ms. Real-data injection (`runs/20261214T121822Z-offset-injection/`, also in the README): eval RMSE goes 0.275 → 0.277 → 0.282 → 0.296 → 0.339 m for 0, 20, 50, 100 and 200 ms. Recovery is exact by construction with one sensor. δ̂₀ = −50 ms is filter lag, not clock error. pytest reported `31 passed, 1 deselected, 1 warning in 17.00s`.
 - ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
 - The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
@@ -37,7 +39,7 @@
 
 - Merge `m2-extract` into `main` once the owner accepts M2.
 - Remaining false tracks are drone-sized, so geometry can't separate them. Camera classification (M7) is the fix, and it needs a verified camera extrinsic first.
-- Re-run `extract` on Kaggle so that the private streams use the size filter, then merge `m2-extract` into `main`.
+- M7 needs a camera extrinsic before it can build labels. Options: fit the camera to Leica on the calib split from detections in sample frames, or ask the MMAUD authors.
 
 ## Results so far
 

@@ -38,7 +38,9 @@ def _ground_truth(run_directory: Path) -> tuple[np.ndarray, np.ndarray, float]:
     return gt_t, gt_p, float(gt_t[0] + fraction * (gt_t[-1] - gt_t[0]))
 
 
-def track(sequence: str, sensors: list[str], name: str) -> Path:
+def track(
+    sequence: str, sensors: list[str], name: str, offsets: dict[str, float]
+) -> Path:
     config = load_config()
     directory = Path("data/streams") / sequence
     calib = json.loads((directory / "calib.json").read_text())
@@ -54,8 +56,8 @@ def track(sequence: str, sensors: list[str], name: str) -> Path:
         T_SB = torch.tensor(calib[sensor]["T_SB"], dtype=torch.float64)
         models[sensor] = sensor_model(streams[sensor].kind, (T_SB[:3, :3], T_SB[:3, 3]))
         # The fitted clock offset maps sensor time onto GT time; offsets_s adds an injected shift (TRD §7).
-        offsets_s[sensor] = calib[sensor]["source"]["time_offset_s"] + getattr(
-            config.offsets_s, sensor
+        offsets_s[sensor] = calib[sensor]["source"]["time_offset_s"] + offsets.get(
+            sensor, getattr(config.offsets_s, sensor)
         )
     scan_t: list[float] = []
     seconds: list[float] = []
@@ -69,7 +71,7 @@ def track(sequence: str, sensors: list[str], name: str) -> Path:
     run_directory.mkdir(parents=True)
     shutil.copy("athena.toml", run_directory / "config.toml")
     (run_directory / "run.json").write_text(
-        json.dumps({"seq": sequence, "sensors": sensors})
+        json.dumps({"seq": sequence, "sensors": sensors, "offsets_s": offsets})
     )
     np.savez_compressed(
         run_directory / "estimates.npz",
@@ -165,11 +167,21 @@ def main(arguments: list[str] | None = None) -> None:
         "--sensors", required=True, type=lambda value: value.split(",")
     )
     track_parser.add_argument("--name", default="run")
+    track_parser.add_argument(
+        "--offset",
+        action="append",
+        default=[],
+        help="inject a clock shift, e.g. lidar=0.05 (TRD §7)",
+    )
     for command in ("align", "eval"):
         commands.add_parser(command).add_argument("run_directory", type=Path)
     options = parser.parse_args(arguments)
     if options.command == "track":
-        path = track(options.seq, options.sensors, options.name)
+        offsets = {
+            sensor: float(value)
+            for sensor, value in (item.split("=") for item in options.offset)
+        }
+        path = track(options.seq, options.sensors, options.name, offsets)
     elif options.command == "align":
         path = align(options.run_directory)
     else:

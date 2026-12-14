@@ -1,10 +1,13 @@
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import cast
 
 import numpy as np
 import torch
-from scipy.optimize import linear_sum_assignment  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from scipy.optimize import (  # pyright: ignore[reportMissingTypeStubs]
+    linear_sum_assignment,  # pyright: ignore[reportUnknownVariableType]
+    minimize_scalar,
+)
 from scipy.stats import chi2  # pyright: ignore[reportMissingTypeStubs]
 from torch import Tensor
 from torch.func import jacfwd
@@ -35,9 +38,15 @@ def _initiate(
 
 
 def run(
-    scans: Iterable[Scan], models: Mapping[str, SensorModel], config: TrackerConfig
+    scans: Iterable[Scan],
+    models: Mapping[str, SensorModel],
+    config: TrackerConfig,
+    nis_log: list[tuple[str, float]] | None = None,
 ) -> list[Estimate]:
-    """Track over time-ordered scans; `models` is keyed by sensor (TRD §5)."""
+    """Track over time-ordered scans; `models` is keyed by sensor (TRD §5).
+
+    `nis_log`, when given, receives the sensor and NIS of every update (TRD §7).
+    """
     tracks: list[Track] = []
     estimates: list[Estimate] = []
     next_id = 0
@@ -74,6 +83,8 @@ def run(
                     track.x, track.P, y[i, j], H[i, 0], R[j], S[i, j]
                 )
                 track.t_update = t
+                if nis_log is not None:
+                    nis_log.append((sensor, float(epsilon[i, j])))
         else:
             assigned = {}
         if model.position is not None:
@@ -94,3 +105,21 @@ def run(
             (t, track.id, track.x, track.P) for track in tracks if track.confirmed
         )
     return estimates
+
+
+def sensor_offset(
+    shifted_scans: Callable[[float], Iterable[Scan]],
+    models: Mapping[str, SensorModel],
+    config: TrackerConfig,
+    sensor: str,
+    bound_s: float,
+) -> float:
+    """`δ` that minimises the mean NIS of `sensor` updates (TRD §7)."""
+
+    def mean_nis(delta: float) -> float:
+        log: list[tuple[str, float]] = []
+        run(shifted_scans(delta), models, config, log)
+        return float(np.mean([value for name, value in log if name == sensor]))
+
+    result = minimize_scalar(mean_nis, bounds=(-bound_s, bound_s), method="bounded")
+    return float(result.x)

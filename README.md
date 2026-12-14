@@ -19,15 +19,33 @@ Leica GT ───────────────────────�
 
 ## Results
 
-*Pending. Every number here will come from a recorded run in `runs/`.*
+Mavic3, eval split (the last 70%), from `runs/20261213T193208Z-lidar-sizefilter/`. Every number comes from a recorded run in `runs/`.
 
 | Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES |
 |---|---|---|---|---|---|
-| LiDAR | pending | pending | pending | pending | pending |
-| Radar | pending | pending | pending | pending | pending |
-| LiDAR + radar | pending | pending | pending | pending | pending |
-| Radar + camera | pending | pending | pending | pending | pending |
-| LiDAR + radar + camera | pending | pending | pending | pending | pending |
+| LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.08 |
+| Radar | blocked: no verified radar extrinsic (ADR-025) | | | | |
+| LiDAR + radar | blocked (ADR-025) | | | | |
+| Radar + camera | blocked (ADR-025, camera extrinsic pending) | | | | |
+| LiDAR + radar + camera | blocked (ADR-025, camera extrinsic pending) | | | | |
+
+- **Extrinsic:** the LiDAR is fitted to Leica on the calib split with an RMS of 0.062 m and a clock offset of −51.6 ms. Kaggle and a local run give identical values.
+- **Where it falls short:** LiDAR detects the drone in about half the eval frames, which limits coverage. The remaining false tracks are drone-sized clusters, so geometry can't reject them; camera classification is the planned fix. NEES below 3 means the filter is conservative.
+- **Latency:** p50 0.14 ms and p99 3.54 ms per scan, 58× real time. This was measured on a 12-core laptop, not yet on the 2-vCPU budget machine. The first scan adds a one-off PyTorch warm-up of about 1.5 s.
+
+### Time sync: LiDAR clock offset injection
+
+`runs/20261214T121822Z-offset-injection/`. A known shift is added to the LiDAR clock. `athena align` recovers it on the calib split, and `athena eval` reports eval RMSE with no correction applied.
+
+| injected δ (ms) | eval RMSE (m) | coverage | recovered δ̂ − δ̂₀ (ms) | recovery error (ms) |
+|---|---|---|---|---|
+| 0 | 0.275 | 0.431 | 0.0 | 0.0 |
+| 20 | 0.277 | 0.431 | 20.0 | 0.0 |
+| 50 | 0.282 | 0.431 | 50.0 | 0.0 |
+| 100 | 0.296 | 0.431 | 100.0 | 0.0 |
+| 200 | 0.339 | 0.431 | 200.0 | 0.0 |
+
+With one sensor, a clock shift moves every estimate's timestamp by exactly δ, so recovery is exact by construction. The table shows the cost of an uncorrected offset. The baseline δ̂₀ = −50 ms is the tuned filter's lag behind the drone, not a clock error: the measured clock offset is already applied. Recovering one sensor's offset against another needs a second fused sensor (ADR-025, ADR-028).
 
 ## Reproduce
 
