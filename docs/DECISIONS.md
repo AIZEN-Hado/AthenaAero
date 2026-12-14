@@ -128,6 +128,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the owner asked for a real radar calibration on 2026-12-14, not a made-up one. The CAD parallel-mount prior had already failed for the cameras, which point at the sky. Placing the radar at the LiDAR origin, the method scores all 24 axis-aligned mounts against Leica on the calib split. One mount (a 180° rotation about vertical) hit 115 cluster frames; the others hit at most 101, and a shifted-GT null hit 0–28. A seeded robust Umeyama, pre-gated at `inlier_m` with a robust gate of `inlier_m / 2` (a looser gate kept every pair and drove δ to its bound), plus the TRD §7 offset search, gives δ = −311 ms (answering DATA Q5: the radar does not share the clock), 144 of 192 inlier frames, RMS 0.257 m, a radar origin 0.197 m from the LiDAR, and 95% bootstrap bounds of 4.3° and 6 cm. Evidence: `runs/20261214T-radar-calibration/`.
 - *Cost:* the rotation is fitted at near range (≤ 7 m) and extrapolated to eval ranges (median 18 m), where 4.3° is about 1.35 m. LiDAR + radar gains coverage but loses accuracy.
 
+**ADR-033: Record the tracker benchmark's CPU affinity and PyTorch thread count.**
+- *Why:* `athena bench` uses the same tracking and timing path as `athena track`. On Linux it selects two CPUs from the allowed affinity mask and uses two PyTorch threads. `run.json` records the actual affinity and thread count.
+- *Cost:* CPU IDs represent logical CPUs. Pin two distinct cores with `taskset` when benchmarking physical cores.
+
+**ADR-034: Build the Rerun recording and Matplotlib GIF from one saved run.**
+- *Why:* The portfolio replay can be regenerated headlessly from the confirmed estimates already under `runs/`. The Rerun recording keeps the sample times, and the GIF shows the accumulated track histories on a compressed timeline.
+- *Cost:* The GIF shows the Matplotlib view. OQ-10 tracks the viewer-capture requirement.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
@@ -141,3 +149,5 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-7 | Which milestone owns each discovery question? | Owner | M2 owns Q1–Q4 and Q7, M6 owns Q5, and M7 owns Q6 (ADR-016). |
 | OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |
 | OQ-9 | Where can we get verified Mavic3 Mid360 and radar transforms to the left optical camera? PLAN M2 and TRD §6 require these transforms in `calib.json`. The mirror provides a Mavic2 radar CAD estimate, and the Mavic3 bag inspection found only Leica TF records. | Owner | Resolved by ADR-021: fit on the calib split. [Mavic3 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) |
+| OQ-10 | PLAN M8 calls for a GIF made from the Rerun replay. The handoff in STATUS calls for a Matplotlib GIF. Does the portfolio GIF need to show the Rerun viewer itself? | Owner | The replay command can write a Rerun recording and a Matplotlib GIF from the same saved estimates. The viewer capture requirement is open. |
+| OQ-11 | TRD §9 names a Codespace and Kaggle T4 for the tracker and detector benchmarks. The owner requested a RunPod rerun of both tests. May the RunPod benchmarks replace those hardware-specific checks? | Owner | RunPod results carry the actual host and GPU names. The Codespace and T4 checks stay pending until run or explicitly re-scoped. |

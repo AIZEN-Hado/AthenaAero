@@ -29,15 +29,13 @@ def _initiate(
     position: Observation,
     config: TrackerConfig,
     sensor: str,
-    required: set[str],
 ) -> Track:
     J = cast(Tensor, jacfwd(position)(z))
     velocity = config.sigma_v0**2 * torch.eye(3, dtype=z.dtype)
     P = cast(Tensor, torch.block_diag(J @ R @ J.mT, velocity))  # pyright: ignore[reportUnknownMemberType]
     x = torch.cat((position(z), z.new_zeros(3)))
     hits = deque([True], maxlen=config.confirm[1])
-    confirmed = config.confirm[0] <= 1 and required <= {sensor}
-    return Track(track_id, x, P, t, t, hits, confirmed, {sensor})
+    return Track(track_id, x, P, t, t, hits, False, {sensor})
 
 
 def run(
@@ -96,14 +94,9 @@ def run(
         if model.position is not None:
             for i, track in enumerate(tracks):
                 track.hits.append(i in assigned)
-                track.confirmed |= (
-                    sum(track.hits) >= config.confirm[0] and required <= track.sensors
-                )
             for j in sorted(set(range(len(z))) - set(assigned.values())):
                 tracks.append(
-                    _initiate(
-                        next_id, t, z[j], R[j], model.position, config, sensor, required
-                    )
+                    _initiate(next_id, t, z[j], R[j], model.position, config, sensor)
                 )
                 next_id += 1
 
@@ -113,9 +106,13 @@ def run(
             if t - track.t_update <= config.delete_after_s
             and torch.trace(track.P[:3, :3]).item() <= config.p_max
         ]
-        estimates.extend(
-            (t, track.id, track.x, track.P) for track in tracks if track.confirmed
-        )
+        for track in tracks:
+            if not track.confirmed:
+                track.confirmed = (
+                    required <= track.sensors and sum(track.hits) >= config.confirm[0]
+                )
+            if track.confirmed:
+                estimates.append((t, track.id, track.x, track.P))
     return estimates
 
 

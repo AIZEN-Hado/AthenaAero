@@ -109,10 +109,16 @@ def test_sensor_offset_recovers_an_injected_radar_delay() -> None:
 
 
 def test_confirmation_waits_for_a_required_sensor() -> None:
-    scans = _pos3_scans([[(10.0, 0.0, 0.0)]] * 5)
+    scans = _pos3_scans([[(0.0, 0.0, 10.0)]] * 5)
     lidar = sensor_model("pos3", IDENTITY)
+    intrinsics = simulate(load_config()).intrinsics
+    camera = sensor_model("pixel", IDENTITY, intrinsics)
     gated = replace(CONFIG, confirm_with=("camera",))
+    models = {"lidar": lidar, "camera": camera}
     assert run(scans, {"lidar": lidar}, gated)  # camera not fused: no gate
-    assert not run(
-        scans, {"lidar": lidar, "camera": lidar}, gated
-    )  # never updated by camera
+    assert not run(scans, models, gated)
+    detection = Measurement(
+        0.45, "camera", "pixel", np.array([intrinsics.cx, intrinsics.cy]), np.eye(2)
+    )
+    estimates = run([*scans, (detection.t, "camera", [detection])], models, gated)
+    assert [(t, track_id) for t, track_id, _, _ in estimates] == [(0.45, 0)]

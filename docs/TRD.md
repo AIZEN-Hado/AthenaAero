@@ -111,12 +111,12 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 
 **Run output** `runs/<UTC-timestamp>-<name>/`:
 - `config.toml`: the resolved configuration
-- `run.json`: the sequence and sensors
+- `run.json`: the sequence, sensors, injected clock offsets, CPU affinity on Linux and PyTorch thread count
 - `estimates.npz`: `t, track_id, x (K,6), P (K,6,6)`, and `scan_t` with every processed scan time
 - `align.json`: `R, t, δ`, fit window and residual. With `B = W` (ADR-024) it keeps the identity and stores the free refit under `check_fit`.
 - `metrics.json`, `latency.json`
 - `plots/*.png`
-- `replay.rrd`
+- `replay.rrd` and `replay.gif`, generated from confirmed estimates by `athena replay`
 
 ## 7. Alignment and time sync
 
@@ -259,11 +259,14 @@ These are starting values. Tune them on the calib split and record each change i
 athena track --seq SEQ --sensors a,b,c [--name NAME] [--offset radar=0.05]
 athena align RUN_DIR
 athena eval  RUN_DIR
-athena bench --seq SEQ --sensors a,b,c
+athena bench --seq SEQ --sensors a,b,c [--name NAME]
+athena replay RUN_DIR
 athena sim   [--seed N]        # writes synthetic streams for demos and tests
 ```
 
 `athena track` writes a run directory (§6) and prints its path on the last line.
+`athena bench` runs the same tracker on two logical CPUs from the current Linux affinity mask and sets PyTorch to two threads. It writes the run directory and its `latency.json`.
+`athena replay` reads an existing run and writes a Rerun recording with one timed entity per track and a headless GIF of track histories. It prints the GIF path on the last line.
 
 ## 13. Testing
 

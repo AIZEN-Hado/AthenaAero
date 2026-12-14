@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import resource
 import shutil
 import sys
@@ -93,7 +94,17 @@ def track(
     run_directory.mkdir(parents=True)
     shutil.copy("athena.toml", run_directory / "config.toml")
     (run_directory / "run.json").write_text(
-        json.dumps({"seq": sequence, "sensors": sensors, "offsets_s": offsets})
+        json.dumps(
+            {
+                "seq": sequence,
+                "sensors": sensors,
+                "offsets_s": offsets,
+                "cpu_affinity": sorted(os.sched_getaffinity(0))
+                if sys.platform == "linux"
+                else None,
+                "torch_threads": torch.get_num_threads(),
+            }
+        )
     )
     np.savez_compressed(
         run_directory / "estimates.npz",
@@ -185,22 +196,33 @@ def evaluate_run(run_directory: Path) -> Path:
 def main(arguments: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="athena")
     commands = parser.add_subparsers(dest="command", required=True)
-    track_parser = commands.add_parser("track")
-    track_parser.add_argument("--seq", required=True)
-    track_parser.add_argument(
-        "--sensors", required=True, type=lambda value: value.split(",")
-    )
-    track_parser.add_argument("--name", default="run")
-    track_parser.add_argument(
-        "--offset",
-        action="append",
-        default=[],
-        help="inject a clock shift, e.g. lidar=0.05 (TRD §7)",
-    )
-    for command in ("align", "eval"):
+    for command, name in (("track", "run"), ("bench", "bench")):
+        track_parser = commands.add_parser(command)
+        track_parser.add_argument("--seq", required=True)
+        track_parser.add_argument(
+            "--sensors", required=True, type=lambda value: value.split(",")
+        )
+        track_parser.add_argument("--name", default=name)
+        track_parser.add_argument(
+            "--offset",
+            action="append",
+            default=[],
+            help="inject a clock shift, e.g. lidar=0.05 (TRD §7)",
+        )
+    for command in ("align", "eval", "replay"):
         commands.add_parser(command).add_argument("run_directory", type=Path)
     options = parser.parse_args(arguments)
-    if options.command == "track":
+    if options.command in ("track", "bench"):
+        if options.command == "bench":
+            if sys.platform != "linux":
+                parser.error("athena bench requires Linux CPU affinity")
+            cpus = sorted(os.sched_getaffinity(0))
+            if len(cpus) < 2:
+                parser.error(
+                    "athena bench requires two CPUs in the current affinity mask"
+                )
+            os.sched_setaffinity(0, cpus[:2])
+            torch.set_num_threads(2)
         offsets = {
             sensor: float(value)
             for sensor, value in (item.split("=") for item in options.offset)
@@ -208,7 +230,11 @@ def main(arguments: list[str] | None = None) -> None:
         path = track(options.seq, options.sensors, options.name, offsets)
     elif options.command == "align":
         path = align(options.run_directory)
-    else:
+    elif options.command == "eval":
         path = evaluate_run(options.run_directory)
+    else:
+        from athena.viz import replay
+
+        path = replay(options.run_directory)
     # TRD §12: the output path is the last line.
     sys.stdout.write(f"{path}\n")

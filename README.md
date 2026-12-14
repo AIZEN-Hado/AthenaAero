@@ -19,21 +19,32 @@ Leica GT ───────────────────────�
 
 ## Results
 
-Mavic3 eval split (the last 70%), from `runs/20261214T213432Z-runpod-m7/results.json`. Calibration, clock offsets, tuning and detector training used the first 30% only. Every number comes from a recorded run.
+Mavic3 eval split (the last 70%). The radar-only row comes from `runs/20261214T214807Z-bench-local-radar/metrics.json`. The other completed rows come from `runs/20261214T213432Z-runpod-m7/results.json`. Calibration, clock offsets, tuning and detector training used the first 30% only.
 
 | Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Tracker p99 (ms) |
 |---|---|---|---|---|---|---|
 | LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.1 | 2.1 |
+| Radar | 0.977 | 0.279 | 4 | 3.0 | 32.1 | 1.5 |
 | LiDAR + radar | 0.656 | 0.718 | 9 | 12.6 | 12.8 | 2.0 |
 | LiDAR + camera | 0.410 | 0.524 | 1 | 10.1 | 9.4 | 5.8 |
 | LiDAR + radar + camera | 0.638 | 0.801 | 13 | 12.6 | 15.1 | 6.4 |
-| Radar + camera | pending (not run before the pod was released) | | | | | |
+| Radar + camera | pending | pending | pending | pending | pending | pending |
 
 **What the table shows:**
 - **Each sensor added more coverage.** LiDAR sees the drone in about half the eval frames. Radar fills its gaps (coverage 0.43 → 0.72), and all three sensors reach 0.80.
 - **The camera is the most accurate addition.** It raises coverage, cuts ID switches to 1, and keeps p99 under the 10 ms budget.
 - **Radar trades accuracy for coverage.** Its rotation is known only to ±4.3° (95% bootstrap). It was fitted at near range (≤ 7 m) and is used at about 18 m in the eval split, which amounts to about 1.35 m of error and explains the higher RMSE, ID switches and NEES (ADR-032). Calibrating the radar at longer range is the clear next step.
-- **False tracks stay at about 10–13 per minute.** They are drone-sized LiDAR clusters. Camera pixels update tracks but cannot start or veto them, so a camera-confirmed track gate is the next fix.
+- **Runs with LiDAR produce about 10–13 false tracks per minute.** `tracker.confirm_with` can require camera evidence before confirmation. Its Mavic3 calibration-split comparison is pending.
+
+### Tracker benchmark on two local CPU cores
+
+The `bench-local-*` runs pin two distinct i7-1255U cores and use two PyTorch threads. Each run meets the tracker budgets of p99 ≤ 10 ms, ≥ 5× real time and peak RSS < 1 GB. A separate Codespace measurement is pending.
+
+| Sensors | p99 (ms) | Real-time factor | Peak RSS (MiB) | Run under `runs/` |
+|---|---:|---:|---:|---|
+| LiDAR | 2.03 | 111.4× | 381.5 | `20261214T214800Z-bench-local-lidar` |
+| Radar | 1.51 | 80.0× | 381.3 | `20261214T214807Z-bench-local-radar` |
+| LiDAR + radar | 1.95 | 51.9× | 400.6 | `20261214T214815Z-bench-local-lidar-radar` |
 
 ### Calibration (calib split; LiDAR and camera agree to the last digit locally, on Kaggle and on RunPod; radar locally and on RunPod)
 
@@ -73,6 +84,8 @@ gh workflow run kaggle.yml -f job=extract      # dataset → measurement streams
 uv sync && uv run pytest -q
 uv run athena track --seq mavic3 --sensors lidar,radar,camera --name fused
 uv run athena align runs/<run-id> && uv run athena eval runs/<run-id>
+uv run athena replay runs/<run-id>             # replay.rrd and replay.gif
+uv run athena bench --seq mavic3 --sensors lidar,radar
 ```
 
 ## Docs
