@@ -56,7 +56,7 @@ The M2 `extract` inventory answers Q1–Q4 and Q7. M6 answers Q5 through the rad
 | Q3 | GT array: format, frame and rate; does it include orientation? | Inspect the GT `.npy` |
 | Q4 | Which LiDAR is in `filesystem_format`, and which frame are the points in? | Inventory, plus `TRANSFORMS.md` |
 | Q5 | Does the radar share the common clock? | The NIS offset search (TRD §7) measures it |
-| Q6 | Can the official 2D detection labels be reached from Kaggle? | Try them. Otherwise use auto-labels (TRD §10) |
+| Q6 | Can the official 2D detection labels be reached from Kaggle? | No. The pinned mirror (83,488 files) has no 2D labels. Auto-labels from calib-split Leica GT are used (ADR-030). |
 | Q7 | Extrinsics `T_SB` for LiDAR and radar relative to the left camera | `TRANSFORMS.md` + `initial_radar_to_left_camera.yaml`; refined by a residual check |
 
 Write every answer back into this file (§4) with its evidence: the file name and the printed values.

@@ -33,6 +33,7 @@
 - The [Kaggle extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49153891018) with the size filter reproduced the local fit exactly (698 detections, 91 of 110 inliers, RMS 0.0621 m, δ = −0.0516 s). `pytest -m data` reported `1 passed, 30 deselected in 4.47s`, and the streams total 126,376 bytes. CI passed on `c6173a4`, and `main` was fast-forwarded to it.
 - M6 is re-scoped by the owner (ADR-028). `athena track --offset` and the `run()` NIS log are added, with `sensor_offset` kept and tested at its measured limit. The synthetic GT-based recovery test meets ≤ 5 ms. Real-data injection (`runs/20261214T121822Z-offset-injection/`, also in the README): eval RMSE goes 0.275 → 0.277 → 0.282 → 0.296 → 0.339 m for 0, 20, 50, 100 and 200 ms. Recovery is exact by construction with one sensor. δ̂₀ = −50 ms is filter lag, not clock error. pytest reported `31 passed, 1 deselected, 1 warning in 17.00s`.
 - Camera extrinsic (owner chose the calib-split fit, ADR-029). The images are the stereo pair side by side, and the fisheyes point up, so the CAD prior is wrong. `wahba`, `robust_rotation` (with an `atan2` bearing angle; `arccos` read 3.6° on aligned bearings of norm 0.998), `dark_blobs`, and `fit_camera` in the extract job are added. On the job's 300 calib frames locally: δ = −0.11 s, 62 of 154 inlier frames, RMS 0.34°, median 2.8 px, 83 s. The visual overlay and diagnostics are in `runs/20261214T-camera-diagnostics/`. pytest reported `33 passed, 1 deselected, 1 warning in 30.99s`, and `-m data` reported `1 passed`.
+- M7 groundwork: DATA Q6 is answered (no official 2D labels). The `train` kernel and workflow steps are written: GT labels (ADR-030), a time-ordered 80/20 calib split with label-free frames kept as negatives, RF-DETR Nano, ONNX export, and a calib-valid recall check. Locally, GT labels covered 195 of 346 calib frames (median box 52 px), against 92 for LiDAR-track labels.
 - ADR-021 is implemented: `athena/align.py` (Umeyama plus seeded RANSAC with one inlier per frame) and an `[align] inlier_m` config section. Property tests cover recovering a random SE(3) and rejecting clutter. In a local synthetic smoke run of the extract functions, the fit recovered the sensor pose within 0.025° and 2.3 mm. Tracking uses `B = W` (ADR-024).
 - The extract job now writes `lidar.npz`, `radar.npz`, `gt.npz`, `calib.json` and 20 sample frames to its private output. The workflow downloads the streams into the runner workspace, checks that they are under 200 MB, and runs `pytest -m data`. Local checks: Pyright reported `0 errors, 0 warnings, 0 informations`, and pytest reported `24 passed, 1 skipped, 1 warning in 7.26s`.
 
@@ -40,7 +41,7 @@
 
 - Merge `m2-extract` into `main` once the owner accepts M2.
 - Remaining false tracks are drone-sized, so geometry can't separate them. Camera classification (M7) is the fix, and it needs a verified camera extrinsic first.
-- Confirm that the Kaggle extract reproduces the camera fit, then start M7: training labels from the camera projection of the Leica GT on calib-split frames (TRD §10).
+- Confirm that the Kaggle extract reproduces the camera fit, then dispatch `train` (RF-DETR Nano on calib-split GT labels, ADR-030) and write `kaggle/infer`.
 
 ## Results so far
 

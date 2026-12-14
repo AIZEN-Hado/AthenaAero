@@ -39,6 +39,8 @@ class RadarConfig:
 class CameraConfig:
     kappa: float
     score_min: float
+    drone_diameter_m: float
+    train_epochs: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +95,7 @@ def _validate(config: Config) -> None:
         "tracker.p_max": tracker.p_max,
         "tracker.sigma_v0": tracker.sigma_v0,
         "camera.kappa": config.camera.kappa,
+        "camera.drone_diameter_m": config.camera.drone_diameter_m,
         "align.inlier_m": config.align.inlier_m,
         "align.offset_bound_s": config.align.offset_bound_s,
         "align.camera_inlier_deg": config.align.camera_inlier_deg,
@@ -117,6 +120,8 @@ def _validate(config: Config) -> None:
     }.items():
         if not _finite(value) or not 0 <= value <= 1:
             raise ConfigError(f"{key} must be between zero and one, inclusive")
+    if type(config.camera.train_epochs) is not int or config.camera.train_epochs < 1:
+        raise ConfigError("camera.train_epochs must be a positive integer")
     if config.detect.keys() != {"lidar", "radar"}:
         raise ConfigError("detect must contain lidar and radar sections")
     for sensor, detect in config.detect.items():

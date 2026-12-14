@@ -146,6 +146,27 @@ jobs:
         run: |
           uv sync --locked
           uv run pytest -q -m data | tee -a out/bridge.log
+      - name: Download training report
+        if: ${{ always() && inputs.job == 'train' && steps.push.outputs.kernel != '' }}
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: ${{ steps.push.outputs.kernel }}
+        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(train_metrics|run)\.json$'
+      - name: Verify training report
+        if: ${{ inputs.job == 'train' }}
+        run: |
+          jq -e --arg sha "$GITHUB_SHA" '.job == "train" and .sha == $sha and .status == "complete"' out/summary/run.json >/dev/null
+          jq -e '.labelled_frames > 0 and (.onnx | length) > 0' out/summary/train_metrics.json >/dev/null
+      - name: Upload training report
+        if: ${{ always() && inputs.job == 'train' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: train
+          path: |
+            out/summary/train_metrics.json
+            out/summary/run.json
+            out/bridge.log
+          retention-days: 7
       - name: Upload probe report and logs
         if: ${{ always() && inputs.job == 'probe' }}
         uses: actions/upload-artifact@v7.0.2

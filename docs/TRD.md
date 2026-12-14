@@ -188,7 +188,7 @@ The README states plainly that a T4 is a datacentre GPU, used here as a stand-in
 - Model: RF-DETR Nano (Apache-2.0), one class: drone. Trained only on calib-split frames.
 - Labels:
   - Use the official MMAUD 2D detection set if the job can reach it.
-  - Otherwise, auto-label: project confirmed LiDAR-track positions (calib split) into the left camera. Use a box size from range and a nominal drone diameter (config).
+  - Otherwise, auto-label: project calib-split Leica GT positions into the left camera at each frame's GT time, using the camera's fitted clock offset. Size each box by projecting a nominal drone diameter (config). LiDAR-track labels were displaced at close range (ADR-030).
   - Record which source was used in DATA.md.
 - Export: ONNX (opset pinned at build time), then a TensorRT FP16 engine built on the T4.
 - Inference: boxes with score ≥ τ become `pixel` measurements `(u, v)` at the box centre, with `R` from the box size.
@@ -218,6 +218,8 @@ sigma = [0.3, 0.02, 0.04, 0.2]   # range m, az rad, el rad, range rate m/s
 [camera]
 kappa = 0.15
 score_min = 0.4
+drone_diameter_m = 0.5  # nominal Mavic3 span with propellers, for auto-label boxes (TRD §10)
+train_epochs = 20
 
 [detect.lidar]
 voxel_m = 0.5

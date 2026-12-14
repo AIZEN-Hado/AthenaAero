@@ -20,6 +20,8 @@ sigma = [0.3, 0.02, 0.04, 0.2]   # range m, az rad, el rad, range rate m/s
 [camera]
 kappa = 0.15
 score_min = 0.4
+drone_diameter_m = 0.5  # nominal Mavic3 span with propellers, for auto-label boxes (TRD §10)
+train_epochs = 20
 
 [detect.lidar]
 voxel_m = 0.5

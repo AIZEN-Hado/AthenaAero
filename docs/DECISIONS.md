@@ -116,6 +116,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* MMAUD gives no Mavic3 camera extrinsic, and the CAD parallel-mount prior is wrong because the fisheyes point at the sky. With the centre fixed by the verified LiDAR fit, only the rotation remains, which is a closed-form Wahba problem on bearings and is well conditioned along the near-linear calib path. Near-black blobs on bright sky are the drone candidates, and a 2-point RANSAC keeps one inlier per frame. A 10 ms sweep finds the camera clock offset. Calib-split evidence: a sharp peak at δ = −0.11 s (79 inlier frames against a chance floor of 3–4 across ±2 s); RMS bearing error 0.34°, median reprojection 2.7 px, bootstrap 95% rotation 0.16°; Leica projected into unseen calib frames lands on the drone. Evidence: `runs/20261214T-camera-diagnostics/`.
 - *Cost:* the camera–LiDAR lever arm (centimetres) is not estimated, and a shifted-GT null still reaches 50 inliers against 79, because the drone flies back and forth.
 
+**ADR-030: Camera training labels come from calib-split Leica GT projected into the left camera, not from LiDAR tracks.**
+- *Why:* the mirror has no official 2D labels (DATA Q6). On the 346 local calib frames, LiDAR-track labels covered 92 frames, sat about half a box off the drone at close range (filter lag and coasting drift), and sometimes labelled frames without a drone. GT labels covered 195 frames and were tight on the drone at every range checked. Training only on the calib split stays within rule 2. Evidence: `runs/20261214T-label-diagnostics/`.
+- *Cost:* the detector learns from a GT-derived source that a deployment would not have. Its eval-split performance still comes from the tracker, which never sees GT.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
