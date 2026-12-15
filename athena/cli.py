@@ -7,6 +7,7 @@ import sys
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import mkdtemp
 from time import perf_counter
 
 import numpy as np
@@ -15,8 +16,9 @@ from scipy.linalg import block_diag
 
 from athena.align import interpolate, robust_umeyama, time_offset
 from athena.config import load_config
+from athena.data.alert_review import parse_review
 from athena.data.streams import Stream, read_ground_truth, read_stream, scans
-from athena.metrics import evaluate
+from athena.metrics import audit_alerts, evaluate
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
 from athena.types import CameraIntrinsics, Scan
@@ -211,6 +213,7 @@ def main(arguments: list[str] | None = None) -> None:
         )
     for command in ("align", "eval", "replay"):
         commands.add_parser(command).add_argument("run_directory", type=Path)
+    commands.add_parser("audit-alerts").add_argument("review", type=Path)
     options = parser.parse_args(arguments)
     if options.command in ("track", "bench"):
         if options.command == "bench":
@@ -232,6 +235,20 @@ def main(arguments: list[str] | None = None) -> None:
         path = align(options.run_directory)
     elif options.command == "eval":
         path = evaluate_run(options.run_directory)
+    elif options.command == "audit-alerts":
+        review = options.review.read_text()
+        try:
+            metrics = audit_alerts(*parse_review(review))
+        except ValueError as error:
+            parser.error(f"{options.review}: {error}")
+        runs = Path("runs")
+        runs.mkdir(exist_ok=True)
+        run_directory = Path(
+            mkdtemp(prefix=f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-alert-audit-", dir=runs)
+        )
+        (run_directory / "review.json").write_text(review)
+        path = run_directory / "alert_metrics.json"
+        path.write_text(json.dumps(metrics, indent=2) + "\n")
     else:
         from athena.viz import replay
 

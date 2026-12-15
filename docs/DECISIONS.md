@@ -148,6 +148,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* the measurement has fewer dimensions than the six-state input. The baseline cProfile run attributed 52.2 of 64.4 tracker seconds to the innovation. Batched `jacrev` computes the Jacobian and returns the predicted measurement as an auxiliary value from the same evaluation. On two pinned local cores, p99 fell from 12.04 ms to 6.15 ms and throughput rose from 4.39× to 8.03× real time. Evidence: `runs/20261215T064244Z-cpu-baseline/` and `runs/20261215T064451Z-cpu-jacrev/`.
 - *Cost:* floating-point differences reached 2.46e-10 in the state and 1.83e-9 in the covariance on the recorded Mavic3 replay. All estimate and scan timestamps and track IDs matched. Track initiation still uses forward-mode autodiff.
 
+**ADR-038: Evaluate civilian warnings from reviewed recordings.**
+- *Why:* tracker RMSE and false-track counts do not measure missed warning episodes or false notices in reviewed time without presence. The audit scores timestamped notice logs against human-reviewed intervals and records the negative exposure used for the rate.
+- *Cost:* the evaluator requires independent review of presence and absence. The Mavic3 tracker runs alone cannot establish a field false-alert rate for warnings. The audit works on recorded timestamps and has no connection to live sensors or response systems.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

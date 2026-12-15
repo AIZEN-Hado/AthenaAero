@@ -51,6 +51,7 @@
 - Follow-up local runs for all three camera configurations reached 5.19–5.67 ms p99 and 8.19–10.79× real time. Their run directories are listed in the README.
 - The finite-difference property test now checks the Jacobian returned by the innovation. Ruff and strict Pyright passed, and pytest reported `36 passed, 1 warning`.
 - Audited the raw Mavic3 calibration scans for longer-range radar evidence. At the fitted clock offset, zero of 144 scans with expected range ≥ 14 m contained a raw return within 1 m of that radial range. The count stayed zero across the ±0.5 s clock-search interval. The audit is in `runs/20261215T072754Z-radar-range-audit/audit.json`, with the range breakdown in DATA §4.
+- Added `athena audit-alerts` for offline civilian warning evaluation (ADR-038). It reports episode recall, first-alert delay, repeat notices, false notices and reviewed absence time. The synthetic check is in `runs/20261215T082017Z-alert-audit-jsva6gca/`. Ruff and strict Pyright passed, and pytest reported `39 passed, 1 warning`. The current Mavic3 results cannot establish a field false-alert rate for warnings.
 
 ## Next
 

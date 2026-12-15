@@ -113,6 +113,26 @@ uv run athena bench --seq mavic3 --sensors lidar,radar
 - `docs/DATA.md`: what is known about the dataset
 - `docs/DECISIONS.md`: why each design choice was made
 
+## Civilian warning audit
+
+`athena audit-alerts` evaluates previously recorded notices against independently reviewed presence intervals. It measures missed episodes, first-alert delay, repeats, and false alerts per reviewed hour of absence. Evaluating intervals captures whether a warning arrived during each episode. [Range-based evaluation research](https://proceedings.neurips.cc/paper/2018/hash/8f468c873a32bb0619eaeb2050ba45d1-Abstract.html)
+
+Save a review as JSON. All times use seconds on the same clock. This example is synthetic.
+
+```json
+{
+  "review_window_s": [0, 3600],
+  "presence_intervals_s": [[600, 660], [1200, 1260], [1800, 1860]],
+  "alert_times_s": [300, 610, 614, 1200, 1260, 2000]
+}
+```
+
+```bash
+uv run athena audit-alerts review.json
+```
+
+The command saves the input and `alert_metrics.json` under `runs/`. Each window must be fully reviewed. Use separate reviews for periods separated by unreviewed time. With zero reviewed time in the absence class, the false-alert rate is `null`. The existing Mavic3 tracker runs do not establish a field false-alert rate for civilian warnings.
+
 ## Data and licence
 
 The code is MIT. MMAUD is © its authors under **CC BY-NC-SA 4.0**. It isn't redistributed here.

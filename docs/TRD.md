@@ -165,6 +165,12 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 - `radar+camera`
 - `lidar+radar+camera`
 
+### Offline warning audit
+
+`athena audit-alerts REVIEW_JSON` reads one fully reviewed time window and the timestamped notices from a recording. The JSON contains `review_window_s` as `[start, end]`, `presence_intervals_s` as ordered disjoint pairs inside the window, and `alert_times_s` as ordered timestamps. Window and presence intervals are half-open. Time between presence intervals counts as reviewed absence.
+
+The first notice in a presence episode counts toward episode recall. Its timestamp minus the episode start measures delay. Later notices in the same episode are repeats. A notice during reviewed absence is false. The report divides false notices by reviewed hours of absence and marks undefined rates and delays as `null`. It saves the review and the metrics together under `runs/`.
+
 ## 9. Performance budgets
 
 | Component | Budget | Where measured |

@@ -6,6 +6,38 @@ from athena.align import interpolate
 Array = NDArray[np.float64]
 
 
+def audit_alerts(
+    window: tuple[float, float], presence: Array, alerts: Array
+) -> dict[str, int | float | None]:
+    starts, ends = presence.T
+    # searchsorted assigns an alert at the end of an episode to the following interval.
+    following = np.searchsorted(ends, alerts, side="right")
+    in_range = following < len(starts)
+    candidates, candidate_episodes = alerts[in_range], following[in_range]
+    present = candidates >= starts[candidate_episodes]
+    matched_alerts, matched_episodes = candidates[present], candidate_episodes[present]
+    episodes, first = np.unique(matched_episodes, return_index=True)
+    delays = matched_alerts[first] - starts[episodes]
+    negative_hours = (
+        float((np.r_[starts, window[1]] - np.r_[window[0], ends]).sum()) / 3600
+    )
+    false_alerts = len(alerts) - len(matched_alerts)
+    return {
+        "presence_episodes": len(presence),
+        "alerted_episodes": len(episodes),
+        "missed_episodes": len(presence) - len(episodes),
+        "episode_recall": len(episodes) / len(presence) if len(presence) else None,
+        "repeat_alerts": len(matched_alerts) - len(episodes),
+        "false_alerts": false_alerts,
+        "reviewed_negative_hours": negative_hours,
+        "false_alerts_per_negative_hour": false_alerts / negative_hours
+        if negative_hours
+        else None,
+        "median_first_alert_delay_s": float(np.median(delays)) if len(delays) else None,
+        "max_first_alert_delay_s": float(delays.max()) if len(delays) else None,
+    }
+
+
 def evaluate(
     t: Array,
     track_id: NDArray[np.int64],
