@@ -160,6 +160,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* ONNX Runtime can process recorded PNGs with the private FP32 export. The local path applies RF-DETR input normalization and uses the foreground class score to emit the same pixel stream schema as Kaggle inference.
 - *Cost:* The model must use the single-class RF-DETR export contract. Reproduction requires authorized access to both the private weights and the sample images.
 
+**ADR-041: The TRD §9 two-CPU tracker budget is measured with two pinned CPUs on a 16-vCPU host (resolves OQ-11).**
+- *Why:* on 2026-12-15 the owner accepted `athena bench` (two pinned CPUs, two PyTorch threads; ADR-033) on a RunPod 16-vCPU host in place of a dedicated two-vCPU Codespace. Evidence: an AMD EPYC 9654 gave LiDAR 1.47 ms, radar 1.10 ms and LiDAR + radar 1.45 ms p99 (`runs/20261215T111550Z-runpod-cpu-bench/`). The camera sets on a Xeon Gold 6133 gave 9.22, 7.31 and 9.41 ms (`runs/20261215T141000Z-runpod-camera-bench/`). Every set meets the 10 ms p99 and 5× targets, and the detector benchmark ran on the Kaggle T4.
+- *Cost:* pinned CPUs share cache, memory bandwidth and turbo headroom with the idle host, so a dedicated two-vCPU VM may run somewhat slower.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
@@ -174,5 +178,5 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 | OQ-8 | Which private route carries the streams from Kaggle to validation and local evaluation? | Owner | Resolved by ADR-012 |
 | OQ-9 | Where can we get verified Mavic3 Mid360 and radar transforms to the left optical camera? PLAN M2 and TRD §6 require these transforms in `calib.json`. The mirror provides a Mavic2 radar CAD estimate, and the Mavic3 bag inspection found only Leica TF records. | Owner | Resolved by ADR-021: fit on the calib split. [Mavic3 inventory](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995) |
 | OQ-10 | PLAN M8 calls for a GIF made from the Rerun replay. The handoff in STATUS calls for a Matplotlib GIF. | Owner | Resolved by `athena replay --viewer-gif` (ADR-039). |
-| OQ-11 | TRD §9 names a Codespace and Kaggle T4 for the tracker and detector benchmarks. The owner requested a RunPod rerun of both tests. May the RunPod benchmarks replace those hardware-specific checks? | Owner | RunPod results carry the actual host and GPU names. The Codespace and T4 checks stay pending until run or explicitly re-scoped. |
+| OQ-11 | TRD §9 names a Codespace and Kaggle T4 for the tracker and detector benchmarks. The owner requested a RunPod rerun of both tests. May the RunPod benchmarks replace those hardware-specific checks? | Owner | Resolved by ADR-041: two pinned CPUs on a 16-vCPU host stand in for a dedicated two-vCPU machine. |
 | OQ-12 | Which independent recording has usable long-range radar returns and ground truth for extrinsic calibration? | Dataset discovery | The Mavic3 calibration-window audit found zero radial matches at 14 m and above across the configured clock-search interval. The ADR-032 calibration stays in use for this excerpt. See DATA §4. |

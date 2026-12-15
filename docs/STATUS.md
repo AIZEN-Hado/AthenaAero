@@ -61,7 +61,7 @@
 
 
 - Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
-- The two-vCPU Codespace benchmark requires the `codespace` permission on the GitHub session (OQ-11).
+- OQ-11 is resolved by ADR-041: two pinned CPUs on a 16-vCPU host meet the TRD §9 two-CPU budget for every sensor set.
 
 ## Results so far
 
