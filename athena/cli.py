@@ -24,7 +24,7 @@ from athena.data.streams import (
     scans,
     write_stream,
 )
-from athena.metrics import audit_alerts, evaluate
+from athena.metrics import audit_alerts, evaluate, zone_intervals
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
 from athena.types import CameraIntrinsics, Scan
@@ -175,31 +175,42 @@ def align(run_directory: Path) -> Path:
     return path
 
 
+def _aligned(
+    run_directory: Path,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Estimates in `W` on GT's clock: t, track_id, x, P, scan_t."""
+    alignment = json.loads((run_directory / "align.json").read_text())
+    R, translation = np.array(alignment["R"]), np.array(alignment["t"])
+    rotation = block_diag(R, R)
+    with np.load(run_directory / "estimates.npz") as estimates:
+        return (
+            estimates["t"] + alignment["delta_s"],
+            estimates["track_id"],
+            estimates["x"] @ rotation.T + np.r_[translation, np.zeros(3)],
+            rotation @ estimates["P"] @ rotation.T,
+            estimates["scan_t"] + alignment["delta_s"],
+        )
+
+
 def evaluate_run(run_directory: Path) -> Path:
     """Write TRD §8 metrics and a trajectory plot on the eval split."""
     from athena.eval_plots import plot_trajectory
 
     gt_t, gt_p, calib_end = _ground_truth(run_directory)
     metrics_config = load_config(run_directory / "config.toml").metrics
-    alignment = json.loads((run_directory / "align.json").read_text())
-    R, translation = np.array(alignment["R"]), np.array(alignment["t"])
-    rotation = block_diag(R, R)
-    with np.load(run_directory / "estimates.npz") as estimates:
-        times = estimates["t"] + alignment["delta_s"]
-        track_ids = estimates["track_id"]
-        states = estimates["x"] @ rotation.T + np.r_[translation, np.zeros(3)]
-        metrics = evaluate(
-            times,
-            track_ids,
-            states,
-            rotation @ estimates["P"] @ rotation.T,
-            estimates["scan_t"] + alignment["delta_s"],
-            gt_t,
-            gt_p,
-            calib_end,
-            metrics_config.d_cov,
-            metrics_config.d_match,
-        )
+    times, track_ids, states, covariances, scan_t = _aligned(run_directory)
+    metrics = evaluate(
+        times,
+        track_ids,
+        states,
+        covariances,
+        scan_t,
+        gt_t,
+        gt_p,
+        calib_end,
+        metrics_config.d_cov,
+        metrics_config.d_match,
+    )
     plot_trajectory(
         run_directory / "plots" / "trajectory.png",
         times,
@@ -212,6 +223,61 @@ def evaluate_run(run_directory: Path) -> Path:
     metrics |= json.loads((run_directory / "latency.json").read_text())
     path = run_directory / "metrics.json"
     path.write_text(json.dumps(metrics, indent=2) + "\n")
+    return path
+
+
+def monitor(run_directory: Path, radius: float) -> Path:
+    """Export eval-split tracks, zone-entry alerts and their audit (ADR-038) for the console."""
+    gt_t, gt_p, eval_start = _ground_truth(run_directory)
+    sequence = json.loads((run_directory / "run.json").read_text())["seq"]
+    calib = json.loads((Path("data/streams") / sequence / "calib.json").read_text())
+    T = np.array(calib["lidar"]["T_SB"])
+    # The protected zone is a vertical cylinder about the rig, placed at the LiDAR origin in `W`.
+    site = np.r_[(-T[:3, :3].T @ T[:3, 3])[:2], 0.0]
+    times, track_ids, states, _, _ = _aligned(run_directory)
+    keep = (times >= eval_start) & (times <= gt_t[-1])
+    times, track_ids, positions = times[keep], track_ids[keep], states[keep, :3] - site
+    inside = np.linalg.norm(positions[:, :2], axis=1) < radius
+    alerts = sorted(
+        (float(start), int(track_id))
+        for track_id in np.unique(track_ids)
+        for start in zone_intervals(
+            times[track_ids == track_id], inside[track_ids == track_id]
+        )[:, 0]
+    )
+    in_eval = gt_t >= eval_start
+    truth_t, truth_p = gt_t[in_eval], gt_p[in_eval] - site
+    presence = zone_intervals(truth_t, np.linalg.norm(truth_p[:, :2], axis=1) < radius)
+    audit = audit_alerts(
+        (eval_start, float(gt_t[-1])), presence, np.array([t for t, _ in alerts])
+    )
+    # Display samples: each track's first estimate in each quarter second.
+    bins = np.floor((times - eval_start) / 0.25).astype(np.int64)
+    first = np.sort(np.unique(np.c_[track_ids, bins], axis=0, return_index=True)[1])
+    shown_t, shown_ids, shown_p = (
+        times[first] - eval_start,
+        track_ids[first],
+        positions[first],
+    )
+    document = {
+        "source": run_directory.name,
+        "attribution": "Derived from MMAUD, Yuan et al., ICRA 2024. CC BY-NC-SA 4.0.",
+        "frame": "Leica frame W in metres, x and y relative to the rig; t in seconds from the eval split start",
+        "duration_s": round(float(gt_t[-1] - eval_start), 3),
+        "zone": {"radius_m": radius},
+        "tracks": {
+            str(track_id): np.c_[shown_t, shown_p][shown_ids == track_id]
+            .round(3)
+            .tolist()
+            for track_id in np.unique(shown_ids)
+        },
+        "truth": np.c_[truth_t - eval_start, truth_p].round(3).tolist(),
+        "alerts": [[round(t - eval_start, 3), track_id] for t, track_id in alerts],
+        "presence": (presence - eval_start).round(3).tolist(),
+        "audit": audit,
+    }
+    path = run_directory / "monitor.json"
+    path.write_text(json.dumps(document) + "\n")
     return path
 
 
@@ -237,6 +303,9 @@ def main(arguments: list[str] | None = None) -> None:
     replay_command.add_argument("run_directory", type=Path)
     replay_command.add_argument("--viewer-gif", action="store_true")
     commands.add_parser("audit-alerts").add_argument("review", type=Path)
+    monitor_command = commands.add_parser("monitor")
+    monitor_command.add_argument("run_directory", type=Path)
+    monitor_command.add_argument("--radius", type=float, required=True)
     vision = commands.add_parser("vision")
     vision.add_argument("--seq", required=True)
     vision.add_argument("model", type=Path)
@@ -262,6 +331,10 @@ def main(arguments: list[str] | None = None) -> None:
         path = align(options.run_directory)
     elif options.command == "eval":
         path = evaluate_run(options.run_directory)
+    elif options.command == "monitor":
+        if not 0 < options.radius < float("inf"):
+            parser.error("--radius must be a positive number of metres")
+        path = monitor(options.run_directory, options.radius)
     elif options.command == "vision":
         from athena.vision import camera_stream
 

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from athena.metrics import evaluate
+from athena.metrics import evaluate, zone_intervals
 
 
 def test_metrics_match_a_hand_computed_case() -> None:
@@ -27,3 +27,13 @@ def test_metrics_match_a_hand_computed_case() -> None:
             "nees": 5 / 3,
         }
     )
+
+
+def test_zone_intervals_cover_entry_exit_reentry_and_starting_inside() -> None:
+    t = np.arange(8.0)
+    inside = np.array([1, 1, 0, 0, 1, 0, 1, 1], dtype=bool)
+
+    np.testing.assert_array_equal(
+        zone_intervals(t, inside), [[0.0, 1.0], [4.0, 4.0], [6.0, 7.0]]
+    )
+    assert zone_intervals(t, np.zeros(8, dtype=bool)).shape == (0, 2)

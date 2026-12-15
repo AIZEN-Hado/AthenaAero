@@ -24,6 +24,18 @@ The previews compress the recording in time. The interactive player defaults to 
 
 The field replay, derived display samples and both animations adapt MMAUD by Yuan et al. (ICRA 2024) and are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). [Original dataset](https://github.com/ntu-aris/MMAUD)
 
+## Airspace Monitor
+
+[**Open the monitor console ↗**](https://athenaaero.fizzmoth.dev/monitor) A site-monitoring view of the same fused run. It shows every confirmed track on a plan map around the rig, a protected zone, a live track table, an event log and a downloadable JSON incident report. It replays recorded data and is not a live feed.
+
+A notice is a confirmed track entering a 12 m cylinder about the rig (ADR-043). Leica ground truth defines when the drone was really inside. `athena monitor <run> --radius 12` scores the notices with the alert audit on the eval split:
+
+| Incursions alerted | Median first notice | False notices | Repeats | Absence reviewed |
+|---:|---:|---:|---:|---:|
+| 3 of 3 | 3.1 s | 22 | 13 | 42 s |
+
+Every incursion was caught, but clutter tracks near the rig produce false notices, and tracks flicker at the zone edge. A dwell time or edge hysteresis, tuned on the calib split, is the next step. Source: `monitor.json` in the fused run directory listed under Results.
+
 ## Highlights
 
 - **One measurement contract for every sensor.** Each sensor model is a few lines of torch, and the EKF Jacobians come from autodiff, checked against finite differences.
@@ -118,6 +130,7 @@ uv run athena track --seq mavic3 --sensors lidar,radar,camera --name fused
 uv run athena align runs/<run-id>
 uv run athena eval runs/<run-id>                # metrics.json and plots/trajectory.png
 uv run athena replay runs/<run-id> --viewer-gif # includes replay-viewer.gif
+uv run athena monitor runs/<run-id> --radius 12 # monitor.json for the console
 uv run athena bench --seq mavic3 --sensors lidar,radar
 ```
 
@@ -155,7 +168,7 @@ The command saves the input and `alert_metrics.json` under `runs/`. Each window 
 
 ## Data and licence
 
-The code is MIT. MMAUD is © its authors under **CC BY-NC-SA 4.0**. The raw dataset and extracted streams aren't redistributed here. The derived showcase samples (`showcase/assets/field-study.json`) and the animations in `docs/showcase/` are shared under CC BY-NC-SA 4.0, not MIT.
+The code is MIT. MMAUD is © its authors under **CC BY-NC-SA 4.0**. The raw dataset and extracted streams aren't redistributed here. The derived showcase samples (`showcase/assets/field-study.json` and `showcase/assets/monitor.json`) and the animations in `docs/showcase/` are shared under CC BY-NC-SA 4.0, not MIT.
 
 If you use the dataset, cite: Yuan et al., *MMAUD: A Comprehensive Multi-Modal Anti-UAV Dataset for Modern Miniature Drone Threats*, ICRA 2024.
 

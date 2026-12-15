@@ -103,6 +103,16 @@ Accept:
 - Every number in the README comes from `runs/`.
 - `athena bench` meets TRD §9, or the README states the measured shortfall.
 
+### M9: Airspace Monitor showcase (after M8)
+
+Build: `athena monitor <run> --radius R` exports the aligned confirmed tracks, a protected zone (a vertical cylinder of radius R about the rig's LiDAR origin), zone-entry alerts and a measured alert audit (ADR-038) to `monitor.json`. Presence episodes come from Leica inside the zone, and alerts are confirmed-track entries. Both use the eval split only. `showcase/monitor.html` replays the file as a monitoring console with a plan map, zone, track list, event log, audit card, sensor activity and a JSON incident report.
+
+Accept:
+- A unit test covers zone intervals: entry, exit, re-entry and a track that starts inside.
+- `monitor.json` comes from a recorded run, and every number on the console page is read from it or from `field-study.json`.
+- The page states that it replays recorded data, and that a radius changed in the browser re-scores the display only. The measured audit applies to the exported radius.
+- Ruff, Pyright and pytest pass. The page renders without console errors at desktop and phone width.
+
 ## 2. Critical path
 
 ```

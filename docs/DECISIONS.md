@@ -164,6 +164,10 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* on 2026-12-15 the owner accepted `athena bench` (two pinned CPUs, two PyTorch threads; ADR-033) on a RunPod 16-vCPU host in place of a dedicated two-vCPU Codespace. Evidence: an AMD EPYC 9654 gave LiDAR 1.47 ms, radar 1.10 ms and LiDAR + radar 1.45 ms p99 (`runs/20261215T111550Z-runpod-cpu-bench/`). The camera sets on a Xeon Gold 6133 gave 9.22, 7.31 and 9.41 ms (`runs/20261215T141000Z-runpod-camera-bench/`). Every set meets the 10 ms p99 and 5× targets, and the detector benchmark ran on the Kaggle T4.
 - *Cost:* pinned CPUs share cache, memory bandwidth and turbo headroom with the idle host, so a dedicated two-vCPU VM may run somewhat slower.
 
+**ADR-043: The Airspace Monitor alerts on confirmed-track entry into a cylinder about the rig.**
+- *Why:* M9 turns the tracker output into a site-monitoring demo. The protected zone is a vertical cylinder about the rig's LiDAR origin, so height does not matter. A notice is any confirmed track's transition from outside to inside, including a track confirmed inside. Leica inside the zone defines presence. `athena monitor` scores both with the ADR-038 audit on the eval split only. The 12 m radius is a site setting chosen from the Leica horizontal-range percentiles (0.4–16.5 m) before the audit ran, and nothing was tuned on the audit. On the fused Mavic3 run it alerted 3 of 3 incursions with a 3.1 s median first-notice delay, but gave 22 false notices and 13 repeats in 42 s of absence (`runs/20261214T221648Z-runpod-m8/eval/runs/20261215T063508Z-lidar-radar-camera/monitor.json`).
+- *Cost:* the rule inherits the tracker's clutter tracks near the rig and flickers at the zone edge. A dwell time or edge hysteresis, tuned on the calib split, is the follow-up. The browser re-scores other radii from quarter-second display samples only, and the page labels those as unmeasured.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

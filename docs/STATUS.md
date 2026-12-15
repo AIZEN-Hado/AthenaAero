@@ -1,11 +1,12 @@
 # STATUS
 
 **Updated:** 2026-12-15
-**Milestone:** M8 evaluation plots and the Rerun viewer GIF are recorded. The optimized EKF meets the full-fusion tracker budget on two local i7-1255U cores.
+**Milestone:** M9 Airspace Monitor is built and deployed. M8 evaluation plots and the Rerun viewer GIF are recorded, and the optimized EKF meets the full-fusion tracker budget on two local i7-1255U cores.
 **Branch:** `m2-extract` (validation)
 
 ## Done
 
+- M9 (ADR-043): `athena monitor` exports aligned eval-split tracks, zone-entry notices and their audit to `monitor.json`. `showcase/monitor.html` replays it as a site-monitor console at https://athenaaero.fizzmoth.dev/monitor. On the fused run with a 12 m zone: 3 of 3 incursions alerted, median first notice 3.1 s, 22 false notices and 13 repeats in 42 s of absence. A re-evaluation of a copy of that run reproduced every published metric exactly after the shared alignment refactor. Ruff and strict Pyright passed, and pytest reported `41 passed, 1 warning`. The console rendered without console errors at 1280 px and 390 px.
 - The showcase moved to the `athenaaero` worker at https://athenaaero.fizzmoth.dev (2026-12-15). All four files matched the local copy byte for byte, and the old `athenaaero-flight-study` worker was deleted; its `workers.dev` URL now returns 404.
 - The public showcase now replays the Mavic3 held-out recording in three projections. Its 476 display bins derive from the fused estimator, calibrated scan clocks and Leica reference. The derived recording is saved beside the original estimates as `field-study.json`.
 
@@ -64,6 +65,7 @@
 
 ## Next
 
+- M9 follow-up: suppress false and repeat notices with a dwell time or edge hysteresis tuned on the calib split, then re-export `monitor.json`.
 
 - OQ-12 is still open. A local radar refit on V1 M300 (same rig, larger drone) gave 558 of 764 inlier frames including 18–27 m returns, RMS 0.259 m and a clock offset of −162 ms. It disagrees with the Mavic3 fit by 25.8° in rotation and 0.37 m in radar origin, far outside the 4.3° bootstrap, so either the radar was remounted between flights or one fit is degenerate. Mavic3 LiDAR + radar on the eval split with the M300 geometry and the Mavic3 −311 ms offset (`runs/20261215T150448Z-lidar-radar-m300cal/`): RMSE 0.648 m (was 0.656), coverage 0.721 (0.718), ID switches 7 (9), NEES 9.0 (12.8). The remount test (`runs/20261215T153740Z-oq12-remount/`) rules out both a remount and a Leica-frame change: the M300 LiDAR matches Mavic3 within 1.19° and 0.29 m. The M300 radar fit varies by 15.4° between flight halves, so the 25.8° gap is within its own fit spread (DATA §4). Neither geometry should be adopted as verified. Next, owner decision: either constrain the radar rotation (for example a joint Mavic3 calib + M300 fit, or a stronger mount prior) or keep ADR-032 and report radar results with the ~15° calibration uncertainty.
 - OQ-11 is resolved by ADR-041: two pinned CPUs on a 16-vCPU host meet the TRD §9 two-CPU budget for every sensor set.

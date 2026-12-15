@@ -6,6 +6,12 @@ from athena.align import interpolate
 Array = NDArray[np.float64]
 
 
+def zone_intervals(t: Array, inside: NDArray[np.bool_]) -> Array:
+    """[start, end] times of each run of inside samples along time-ordered `t`."""
+    edges = np.diff(np.r_[0, inside.astype(np.int8), 0])
+    return np.c_[t[edges[:-1] == 1], t[edges[1:] == -1]]
+
+
 def audit_alerts(
     window: tuple[float, float], presence: Array, alerts: Array
 ) -> dict[str, int | float | None]:
