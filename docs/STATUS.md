@@ -59,6 +59,8 @@
 
 ## Next
 
+- **A RunPod pod is running and billing:** `m20bp69c8pokpt` (`athena-camera-bench`, RTX A4000, $0.25/h, created 2026-12-15T11:44Z). `/root/all.sh` runs extract → train → infer → `athena bench` on the camera sets, pinned to two CPUs. Read `/root/all.log` (it ends with `STAGE done`) and `/root/out/`, record the results, then **terminate the pod**.
+
 - Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
 - The two-vCPU Codespace benchmark requires the `codespace` permission on the GitHub session (OQ-11).
 
