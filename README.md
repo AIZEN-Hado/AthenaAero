@@ -90,6 +90,41 @@ The same `athena.toml` was run on V1 M300, a larger drone flown on the same rig.
 
 **The pipeline does not transfer without retuning.** The LiDAR track on the drone stays accurate, with a 0.18 m median matched error and a mean bias under 0.1 m. However, 143 false tracks appear in 2.4 minutes. They move by up to 30 m at a median height of 2.5 m, between 11 and 43 m from the rig, which fits people or moving vegetation. The background model is built from the first 30% of the recording, and the Mavic3 height gate is too low for this site. Radar alone fails, consistent with the unverified radar rotation (OQ-12). Retuning on M300's eval split would void this test. A site-adaptive clutter model, tuned on calib splits and checked on a third recording, is the next step.
 
+### Third recording: Phantom4 clean test (M11)
+
+**The LiDAR tracker transfers to an unseen recording.** V1 Phantom4 was downloaded and extracted only after the M11 configuration was committed (`f2bf6e2`). It was scored once with no changes. Its extrinsics were fitted on its own calib split with the same procedure: LiDAR 136 of 168 frames at 0.155 m RMS, radar 133 of 210 at 0.278 m (`runs/20261215T181904Z-pham4-extract/`). Eval split:
+
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | p99 (ms) | Real-time factor | Run under `runs/` |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| LiDAR | 0.382 | 0.446 | 2 | 0.0 | 3.7 | 1.53 | 125× | `20261215T205042Z-m11-pham4-lidar` |
+| Radar | 2.379 | 0.028 | 3 | 2.3 | 307.1 | 1.16 | 122× | `20261215T205050Z-m11-pham4-radar` |
+| LiDAR + radar | 1.055 | 0.451 | 6 | 2.7 | 54.0 | 1.64 | 75× | `20261215T205058Z-m11-pham4-lidar-radar` |
+
+LiDAR alone stays close to its Mavic3 result (0.276 m RMSE, 0.428 coverage) with no false tracks. Radar alone fails again, and adding it to LiDAR raises RMSE from 0.382 to 1.055 m for almost no coverage gain, consistent with the unverified radar rotation (OQ-12). The radar clock offsets also differ in sign across flights: −311 ms (Mavic3), −145 ms (M300) and +277 ms (Phantom4). Latency here is a local run on unpinned cores, not the two-CPU benchmark.
+
+### Persistence filter for clutter (M11)
+
+M300's eval split showed persistent detections that its calib split never had. A causal filter now drops a LiDAR or radar detection when its 1 m cell held detections in more than 20% of the frames of the trailing 20 s (ADR-046). The setting came from a 16-setting sweep on the Mavic3 and M300 calib splits (`runs/20261215T180529Z-persist-sweep/`). The rule, fixed in advance, was to remove the most calib non-drone detections while every calib coverage stays within 0.01. More aggressive settings cut Mavic3 calib LiDAR coverage from 0.497 to 0.420 and were excluded. Mavic3 eval split, M10 → M11:
+
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Run under `runs/` |
+|---|---:|---:|---:|---:|---:|---|
+| LiDAR | 0.276 → 0.276 | 0.428 → 0.428 | 2 → 2 | 1.0 → 1.0 | 1.1 → 1.1 | `20261215T180615Z-m11-mavic3-lidar` |
+| Radar | 0.977 → 1.026 | 0.279 → 0.281 | 4 → 3 | 3.0 → 2.0 | 32.1 → 26.0 | `20261215T180622Z-m11-mavic3-radar` |
+| LiDAR + radar | 0.656 → 0.688 | 0.717 → 0.719 | 9 → 8 | 4.5 → 3.0 | 12.8 → 10.5 | `20261215T180631Z-m11-mavic3-lidar-radar` |
+| LiDAR + camera | 0.730 → 0.730 | 0.560 → 0.560 | 1 → 1 | 1.0 → 1.0 | 12.1 → 12.1 | `20261215T180645Z-m11-mavic3-lidar-camera` |
+| Radar + camera | 0.941 → 0.747 | 0.279 → 0.395 | 15 → 9 | 2.5 → 2.0 | 25.6 → 18.7 | `20261215T180659Z-m11-mavic3-radar-camera` |
+| LiDAR + radar + camera | 0.762 → 0.729 | 0.838 → 0.862 | 11 → 10 | 4.5 → 3.5 | 16.7 → 14.2 | `20261215T180715Z-m11-mavic3-lidar-radar-camera` |
+
+Full fusion improves on every metric, and radar + camera improves most. On M300, which served as design data for the failure mode rather than as a test, the filter does not remove the LiDAR clutter:
+
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Run under `runs/` |
+|---|---:|---:|---:|---:|---:|---|
+| LiDAR | 0.631 → 0.639 | 0.396 → 0.386 | 2 → 4 | 59.6 → 60.0 | 57.4 → 57.4 | `20261215T180727Z-m11-m300-lidar` |
+| Radar | 1.958 → 1.887 | 0.094 → 0.094 | 2 → 4 | 5.4 → 6.3 | 202.1 → 153.0 | `20261215T180735Z-m11-m300-radar` |
+| LiDAR + radar | 1.189 → 1.101 | 0.489 → 0.479 | 5 → 8 | 28.8 → 25.8 | 87.7 → 71.3 | `20261215T180750Z-m11-m300-lidar-radar` |
+
+The M300 clutter cells are hit in fewer than 20% of frames, because the Mid360's scan pattern is sparse. The lower fractions that would catch them also cut Mavic3 calib coverage.
+
 ### Tracker benchmark on two RunPod CPU cores
 
 The six runs pin two distinct Intel Xeon Gold 6133 cores and use two PyTorch threads. The reports are in `runs/20261214T221648Z-runpod-m8/summary/tracker/`.

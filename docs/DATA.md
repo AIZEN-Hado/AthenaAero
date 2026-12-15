@@ -102,3 +102,7 @@ A radar refit on M300 (558/764 inlier frames, RMS 0.259 m, δ −162 ms) disagre
 ## V1 M300 local extraction (M10)
 
 `runs/20261215T175049Z-m300-extract/extract.py` ran the extract-job pipeline on the pinned revision `ffa73496…`. It used 1,971 LiDAR frames (10,505 detections), 3,084 radar frames (3,272 detections) and 827 Leica samples, about 205 s of ground truth. The calib split ends 61.7 s in. Fits: LiDAR δ −6.1 ms, 72 of 100 inlier frames, RMS 0.127 m. Radar δ −145 ms, 119 of 193, RMS 0.282 m. The camera uses the shared rig intrinsics with `T_SB = null`, because M300 has no detector run. Streams are in `data/streams/m300/` (private, not committed).
+
+## V1 Phantom4 local extraction (M11)
+
+`runs/20261215T181904Z-pham4-extract/extract.py` (the M300 script with the sequence renamed) ran on the pinned revision after the M11 configuration was frozen. It used 1,787 LiDAR frames (1,750 detections), 2,832 radar frames (1,306 detections) and 884 Leica samples. The first download silently missed 177 radar files; a second `snapshot_download` fetched them. Fits: LiDAR δ −29 ms, 136 of 168 inlier frames, RMS 0.155 m. Radar δ +277 ms, 133 of 210, RMS 0.278 m. Streams are in `data/streams/pham4/` (private, not committed).
