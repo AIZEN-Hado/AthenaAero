@@ -50,10 +50,11 @@
 - Full-fusion profiling attributed 52.2 of 64.4 tracker seconds to the innovation. Batched reverse-mode autodiff (ADR-037) reduced p99 from 12.04 ms to 6.15 ms and raised throughput from 4.39× to 8.03× on the same two local i7-1255U cores. All 26,132 track estimates retain their timestamps and IDs. The eval metrics agree within 1e-9. Evidence: `runs/20261215T064244Z-cpu-baseline/` and `runs/20261215T064451Z-cpu-jacrev/`.
 - Follow-up local runs for all three camera configurations reached 5.19–5.67 ms p99 and 8.19–10.79× real time. Their run directories are listed in the README.
 - The finite-difference property test now checks the Jacobian returned by the innovation. Ruff and strict Pyright passed, and pytest reported `36 passed, 1 warning`.
+- Audited the raw Mavic3 calibration scans for longer-range radar evidence. At the fitted clock offset, zero of 144 scans with expected range ≥ 14 m contained a raw return within 1 m of that radial range. The count stayed zero across the ±0.5 s clock-search interval. The audit is in `runs/20261215T072754Z-radar-range-audit/audit.json`, with the range breakdown in DATA §4.
 
 ## Next
 
-- Calibrate the radar at longer range; its 4.3° rotation uncertainty costs about 1.35 m at the eval range of about 18 m.
+- Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
 - Benchmark on a 2-vCPU Codespace and a T4, pending OQ-11.
 
 ## Results so far

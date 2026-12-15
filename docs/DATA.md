@@ -71,6 +71,19 @@ The inventory read `Yuan-Shenghai/MMAUD` revision `ffa73496c533b5c4e37cac5df6c39
 - **Q4:** `lidar_360` contains 1,622 Mid360 scans from `/livox_mid360/lidar`. `extract_lidar.py` preserves the sensor's XYZ in metres. `1692846887.899958.npy` is `float64` with shape `(19968, 3)`. The separate `livox_avia` export uses `[-y, -z, x]`. [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961)
 - **Q7:** The left camera YAML supplies omni+radtan intrinsics at 1280 × 960. `initial_radar_to_left_camera.yaml` labels its matrix as a V1 Mavic2 CAD starting point for raw radar coordinates. The Mavic3 sensor bag has no TF topic, and the Leica bag's TF records connect `world` only to `leica_abs` and `leica_rel`, with 904 records each. ADR-021 fits each sensor to Leica on the calib split (`[1692846887.830, 1692846938.787)` s), and ADR-024 tracks in `W`. The first fit (LiDAR: 186 of 509 frames, RMS 0.540 m) proved indistinguishable from a time-shifted GT null, because the background model leaked about 52 clusters per frame. With `detect.lidar.static_frac = 0.05` (ADR-026) and the TRD §7 offset search, a local run on the pinned revision fits LiDAR with 93 of 138 inlier frames, an RMS of 0.062 m, a median of 0.054 m and δ = −0.052 s. A bootstrap gives 95% bounds of 0.62° and 4.1 cm. Radar is fitted by a mount search plus a seeded robust Umeyama (ADR-032): δ = −311 ms, RMS 0.257 m. **Camera:** `image/*.png` is 2560 × 960, the two 1280 × 960 fisheyes side by side; the drone appears slightly further right in the left half, which is the disparity sign of left | right order, so the left camera is columns 0–1279. The fisheyes point at the sky. Its rotation is fitted on the calib split (ADR-029): clock offset −0.11 s, RMS bearing error 0.34°, median 2.7 px. Evidence: `runs/20261213T185454Z-extrinsic-diagnostics/`. The [Kaggle extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49150205105) reproduced the same LiDAR fit exactly and passed `pytest -m data`. [Extract run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49129822450) [Exporter evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49122745961) · [Mavic3 bag evidence](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49124444995)
 
+### Radar range in the Mavic3 calibration window
+
+`runs/20261215T072754Z-radar-range-audit/audit.json` pairs raw `radar_enhance_pcl` scans with Leica positions using the existing radar extrinsic and clock offset. Interpolation uses only Leica samples in the first 30%. The expected range reached 18.03 m. The farthest spatial match within 1 m had an expected range of 4.65 m, in the raw returns, after background removal, and after clustering.
+
+| Expected range | Radar scans | Raw return within 1 m in radial range | Raw return within 1 m in 3D | Cluster within 1 m in 3D |
+|---|---:|---:|---:|---:|
+| Below 7 m | 305 | 272 | 204 | 203 |
+| 7 to below 10 m | 69 | 27 | 0 | 0 |
+| 10 to below 14 m | 245 | 49 | 0 | 0 |
+| 14 m and above | 144 | 0 | 0 | 0 |
+
+The radial comparison uses the fitted radar origin and is independent of sensor orientation. Sweeping the full ±0.5 s clock-search interval in 10 ms steps left at least 138 scans at or beyond 14 m for every offset. Each offset yielded zero raw returns within 1 m of the expected range in those scans. This limits longer-range calibration from this excerpt (OQ-12).
+
 ## 5. AthenaAero stream format
 
 TRD §6 defines it. In short:

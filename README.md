@@ -32,7 +32,7 @@ Mavic3 eval split (the last 70%). All six rows use the same LiDAR-derived alignm
 
 - **Three-sensor fusion covers the most scans.** Coverage reaches 83.9%, compared with 43.1% for LiDAR alone. LiDAR alone has the lowest matched position error at 0.275 m RMSE.
 - **The camera's effect depends on the other sensors.** Adding it to LiDAR raises coverage from 43.1% to 56.2% and lowers ID switches from two to one. Adding it to radar leaves coverage at 27.9% and raises ID switches from four to 15.
-- **Radar calibration is limited by range.** The 95% bootstrap rotation bound is 4.3°. The fit uses observations within 7 m and the median eval range is about 18 m (ADR-032).
+- **Radar calibration is limited by range.** The 95% bootstrap rotation bound is 4.3°. The fit uses observations within 7 m and the median eval range is about 18 m (ADR-032). The raw audit found zero range matches within 1 m in 144 calibration scans with expected range of at least 14 m. See DATA §4.
 
 The calibration-only camera confirmation gate reduced false tracks from 3.54 per minute to zero, with coverage dropping from 68.1% to 64.5% and RMSE rising from 0.198 m to 0.661 m. The preselected rule required preserving baseline coverage, so the held-out ablation leaves the gate off. See `runs/20261214T221648Z-runpod-m8/gate_calibration.json` and ADR-035.
 
