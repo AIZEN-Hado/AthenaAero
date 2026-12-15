@@ -94,3 +94,11 @@ For local runs, download the streams from the private `athena-extract` kernel as
 | `pip install git+…` fails in the kernel | The repo is private. Use the ADR-006 fallback (a wheel uploaded as a Kaggle dataset) |
 | `snapshot_download` is slow or fails | Keep `HF_HUB_DISABLE_XET=1` set; narrow `allow_patterns`; retry once |
 | Private streams output too large | Keep the compact CSR streams below 200 MB and store frames separately in the private kernel |
+
+## Hugging Face token (optional, faster downloads)
+
+Anonymous MMAUD downloads are rate-limited (HTTP 429), with pauses of about 3–4 minutes. The kernels pass `token=None`, so `huggingface_hub` uses `HF_TOKEN` when it is set and stays anonymous otherwise.
+
+1. On huggingface.co, go to **Settings → Access Tokens** and create a **Read** token.
+2. Store it in **RunPod → Secrets** as `hf_token`. Pods receive it as `HF_TOKEN={{ RUNPOD_SECRET_hf_token }}`.
+3. Never put the token in this repository, in logs or in chat (AGENTS rule 4).

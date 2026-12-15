@@ -152,11 +152,11 @@ def discover(directory: Path) -> dict[str, object]:
 
     repo_id = "Yuan-Shenghai/MMAUD"
     api = HfApi()
-    revision = api.dataset_info(repo_id, token=False).sha
+    revision = api.dataset_info(repo_id, token=None).sha
     if revision is None:
         raise RuntimeError("Hugging Face did not report the MMAUD revision")
     paths = api.list_repo_files(
-        repo_id, repo_type="dataset", revision=revision, token=False
+        repo_id, repo_type="dataset", revision=revision, token=None
     )
     sequence = {
         path for path in paths if path.startswith("V1/filesystem_format/Mavic3/")
@@ -184,7 +184,7 @@ def discover(directory: Path) -> dict[str, object]:
             revision=revision,
             allow_patterns=samples + calibration + source_scripts + [ground_truth_bag],
             local_dir=directory,
-            token=False,
+            token=None,
         )
     calibration_records: dict[str, object] = {}
     for path in calibration:
@@ -229,7 +229,7 @@ def discover(directory: Path) -> dict[str, object]:
             )
             if re.search(pattern, line, re.IGNORECASE)
         }
-    filesystem = HfFileSystem(token=False)
+    filesystem = HfFileSystem(token=None)
     bag_topics: dict[str, dict[str, str]] = {}
     for path in ("V1/rosbag/Mavic3.bag", "V1/ground_truth/Mavic3.bag"):
         if path in paths:
@@ -416,9 +416,9 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
 
     repo_id = "Yuan-Shenghai/MMAUD"
     api = HfApi()
-    revision = api.dataset_info(repo_id, token=False).sha
+    revision = api.dataset_info(repo_id, token=None).sha
     listing = api.list_repo_files(
-        repo_id, repo_type="dataset", revision=revision, token=False
+        repo_id, repo_type="dataset", revision=revision, token=None
     )
     images = sorted(
         (path for path in listing if path.startswith(f"{SEQUENCE}/image/")),
@@ -454,7 +454,7 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
         + samples
         + camera_frames,
         local_dir=directory,
-        token=False,
+        token=None,
     )
 
     streams = working / "streams" / "mavic3"

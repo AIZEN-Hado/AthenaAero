@@ -136,12 +136,12 @@ def camera_stream(
     width, height = camera["width"], camera["height"]
 
     api = HfApi()
-    revision = api.dataset_info(REPO, token=False).sha
+    revision = api.dataset_info(REPO, token=None).sha
     images = sorted(
         (
             path
             for path in api.list_repo_files(
-                REPO, repo_type="dataset", revision=revision, token=False
+                REPO, repo_type="dataset", revision=revision, token=None
             )
             if path.startswith(f"{SEQUENCE}/image/")
         ),
@@ -153,7 +153,7 @@ def camera_stream(
         revision=revision,
         allow_patterns=images,
         local_dir=raw,
-        token=False,
+        token=None,
         max_workers=16,
     )
 

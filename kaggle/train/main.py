@@ -59,12 +59,12 @@ def train(sha: str, working: Path) -> dict[str, object]:
     calib_end = gt_t[0] + config.split.calib_fraction * (gt_t[-1] - gt_t[0])
 
     api = HfApi()
-    revision = api.dataset_info(REPO, token=False).sha
+    revision = api.dataset_info(REPO, token=None).sha
     images = sorted(
         (
             path
             for path in api.list_repo_files(
-                REPO, repo_type="dataset", revision=revision, token=False
+                REPO, repo_type="dataset", revision=revision, token=None
             )
             if path.startswith(f"{SEQUENCE}/image/")
             and gt_t[0] <= float(Path(path).stem) < calib_end
@@ -78,7 +78,7 @@ def train(sha: str, working: Path) -> dict[str, object]:
         revision=revision,
         allow_patterns=images,
         local_dir=raw,
-        token=False,
+        token=None,
     )
 
     camera = calib["camera"]
