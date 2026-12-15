@@ -34,6 +34,9 @@ cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.05
 max_std_m = 0.25        # m, largest-axis cluster std; drone clusters stay below (tuning log)
+persist_window_s = 20.0 # s; drop detections in cells occupied in >persist_frac of this window (tuning log, ADR-046)
+persist_frac = 0.2
+persist_cell_m = 1.0
 
 [detect.radar]
 voxel_m = 0.5
@@ -42,6 +45,9 @@ cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.15    # calib radar fit RMS 0.257 m over 3 axes (tuning log)
 max_std_m = inf         # no size filter for radar clusters
+persist_window_s = 20.0 # s; drop detections in cells occupied in >persist_frac of this window (tuning log, ADR-046)
+persist_frac = 0.2
+persist_cell_m = 1.0
 
 [align]
 inlier_m = 1.0         # m, extrinsic fit residual for an inlier (ADR-021)

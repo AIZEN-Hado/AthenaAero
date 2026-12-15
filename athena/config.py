@@ -56,6 +56,10 @@ class DetectConfig:
     min_points: int
     sigma_floor_m: float
     max_std_m: float
+    # The defaults turn the persistence filter off for run copies of athena.toml from before M11.
+    persist_window_s: float = 0.0
+    persist_frac: float = 1.0
+    persist_cell_m: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +174,16 @@ def _validate(config: Config) -> None:
         if not _finite(detect.static_frac) or not 0 <= detect.static_frac <= 1:
             raise ConfigError(
                 f"detect.{sensor}.static_frac must be between zero and one, inclusive"
+            )
+        if not _finite(detect.persist_window_s) or detect.persist_window_s < 0:
+            raise ConfigError(
+                f"detect.{sensor}.persist_window_s must be finite and nonnegative"
+            )
+        if not _finite(detect.persist_frac) or not 0 < detect.persist_frac <= 1:
+            raise ConfigError(f"detect.{sensor}.persist_frac must be in (0, 1]")
+        if not _finite(detect.persist_cell_m) or detect.persist_cell_m <= 0:
+            raise ConfigError(
+                f"detect.{sensor}.persist_cell_m must be finite and positive"
             )
         if type(detect.min_points) is not int or detect.min_points < 1:
             raise ConfigError(f"detect.{sensor}.min_points must be a positive integer")

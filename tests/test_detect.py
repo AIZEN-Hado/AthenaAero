@@ -4,6 +4,7 @@ from athena.data.detect import (
     cluster_positions,
     dark_blobs,
     foreground,
+    persistent,
     static_voxels,
 )
 
@@ -38,3 +39,21 @@ def test_dark_blobs_merge_fragments_on_sky_and_ignore_dark_background() -> None:
     image[20, 55] = 0.0
     blobs = dark_blobs(image, background, dark=0.35, sky=0.5, count=3)
     np.testing.assert_allclose(blobs, [[11.0, 12.0]])
+
+
+def test_persistence_drops_a_static_cell_but_keeps_movers_and_first_visits() -> None:
+    t = np.arange(100) * 0.1
+    clutter = np.tile([5.0, 5.0, 0.0], (100, 1))
+    mover = np.c_[0.5 * t, np.zeros(100), np.full(100, 4.0)]
+    z = np.stack((clutter, mover), axis=1).reshape(-1, 3)
+    z = np.r_[z, [[20.0, 20.0, 4.0]]]
+    offsets = np.r_[np.arange(0, 200, 2), 201].astype(np.int64)
+
+    drop = persistent(t, offsets, z, window_s=5.0, frac=0.5, cell_m=1.0)
+
+    clutter_drop, mover_drop = drop[:200:2], drop[1:200:2]
+    # The rule starts after a full window; the static cell is then always occupied.
+    assert not clutter_drop[t < 4.95].any() and clutter_drop[t > 5.05].all()
+    # Moving at 0.5 m/s the target spends 2 s of any 5 s window in one 1 m cell.
+    assert not mover_drop.any()
+    assert not drop[-1]

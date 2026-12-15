@@ -32,6 +32,37 @@ def foreground(
     return points[~np.isin(indexes[: len(points)], indexes[len(points) :])]
 
 
+def persistent(
+    t: NDArray[np.float64],
+    offsets: NDArray[np.int64],
+    z: NDArray[np.float64],
+    window_s: float,
+    frac: float,
+    cell_m: float,
+) -> NDArray[np.bool_]:
+    """Detections whose cell held detections in more than `frac` of the trailing window's frames.
+
+    Causal: only earlier frames count, and the rule starts once a full window has elapsed.
+    """
+    frame = np.repeat(np.arange(len(t)), np.diff(offsets))
+    if window_s <= 0 or not len(z):
+        return np.zeros(len(z), dtype=bool)
+    _, cell = np.unique(
+        np.floor(z / cell_m).astype(np.int64), axis=0, return_inverse=True
+    )
+    pairs: NDArray[np.int64]
+    pair_of: NDArray[np.int64]
+    pairs, pair_of = np.unique(np.c_[cell.ravel(), frame], axis=0, return_inverse=True)
+    pair_t = t[pairs[:, 1]]
+    # Offsetting each cell by more than the stream span plus the window keeps searches inside one cell.
+    span = t[-1] - t[0] + window_s + 1
+    key: NDArray[np.float64] = pairs[:, 0] * span + (pair_t - t[0])
+    hits = np.searchsorted(key, key) - np.searchsorted(key, key - window_s)
+    frames = np.searchsorted(t, pair_t) - np.searchsorted(t, pair_t - window_s)
+    full = pair_t - t[0] >= window_s
+    return (full & (hits > frac * frames))[pair_of.ravel()]
+
+
 def cluster_positions(
     points: NDArray[np.float64],
     radius_m: float,

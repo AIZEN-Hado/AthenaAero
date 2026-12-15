@@ -16,8 +16,9 @@ import torch
 from scipy.linalg import block_diag
 
 from athena.align import interpolate, robust_umeyama, time_offset
-from athena.config import ConfigError, MonitorConfig, load_config
+from athena.config import ConfigError, DetectConfig, MonitorConfig, load_config
 from athena.data.alert_review import parse_review
+from athena.data.detect import persistent
 from athena.data.streams import (
     Stream,
     read_ground_truth,
@@ -49,6 +50,27 @@ def _ground_truth(run_directory: Path) -> tuple[np.ndarray, np.ndarray, float]:
     return gt_t, gt_p, float(gt_t[0] + fraction * (gt_t[-1] - gt_t[0]))
 
 
+def without_persistent(stream: Stream, detect: DetectConfig) -> Stream:
+    """Drop detections in persistently occupied cells (ADR-046); a zero window keeps all."""
+    drop = persistent(
+        stream.t,
+        stream.offsets,
+        stream.z,
+        detect.persist_window_s,
+        detect.persist_frac,
+        detect.persist_cell_m,
+    )
+    frame = np.repeat(np.arange(len(stream.t)), np.diff(stream.offsets))
+    kept = np.bincount(frame[~drop], minlength=len(stream.t))
+    return Stream(
+        stream.t,
+        np.r_[0, np.cumsum(kept)].astype(np.int64),
+        stream.z[~drop],
+        stream.R[~drop],
+        stream.kind,
+    )
+
+
 def track(
     sequence: str, sensors: list[str], name: str, offsets: dict[str, float]
 ) -> Path:
@@ -64,6 +86,8 @@ def track(
                 f"{sensor} has no verified extrinsic in calib.json (ADR-025)"
             )
         streams[sensor] = read_stream(directory / f"{sensor}.npz")
+        if sensor in config.detect:
+            streams[sensor] = without_persistent(streams[sensor], config.detect[sensor])
         T_SB = torch.tensor(calib[sensor]["T_SB"], dtype=torch.float64)
         camera = calib["camera"]
         intrinsics = CameraIntrinsics(

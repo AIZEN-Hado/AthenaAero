@@ -124,6 +124,16 @@ Accept:
 - The M300 eval-split metrics are reported as they come out, including any failure.
 - Ruff, Pyright and pytest pass.
 
+### M11: Adaptive clutter rejection and a clean third recording (after M10)
+
+Build: a causal persistence filter on LiDAR and radar detections. A detection is dropped when its cell of `detect.<sensor>.persist_cell_m` held detections in more than `persist_frac` of the frames in the trailing `persist_window_s`. Settings come from the Mavic3 and M300 calib splits only. M300's eval split showed the failure mode: persistent ground-level detections that were absent during its calib split. It is therefore labelled design data, not a test. V1 Phantom4 (`Pham4`) is extracted only after the settings are frozen and is scored once with no changes.
+
+Accept:
+- A unit test covers the filter: a persistent cell is removed, while a moving target and a first visit are kept.
+- The calib sweep is under `runs/`. Its preregistered rule: remove the most calib non-drone detections (more than 3 m from Leica), while each calib split's LiDAR and LiDAR + radar coverage stays within 0.01 of its baseline. Ties go to the milder setting.
+- The Mavic3 sets, the M300 sets (design data) and the Phantom4 sets (clean test) are reported on their eval splits as they come out.
+- Ruff, Pyright and pytest pass.
+
 ## 2. Critical path
 
 ```
