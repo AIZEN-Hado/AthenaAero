@@ -4,17 +4,25 @@
 
 [**Open the interactive flight study ↗**](https://athenaaero-flight-study.zoe199878.workers.dev) · [Mavic3 results](#results) · [Reproduce the project](#reproduce)
 
-[![Animated 3D flight study showing the fused track in green following the simulator’s dotted blue reference trajectory.](docs/showcase/flight.gif)](https://athenaaero-flight-study.zoe199878.workers.dev)
+[![Recorded Mavic3 flight reconstructed in 3D. The orange fused track traces the dotted indigo Leica reference, with breaks at missing matches and ID changes.](docs/showcase/flight.gif)](https://athenaaero-flight-study.zoe199878.workers.dev)
 
-### Inside the simulated flight
+### Inside the Mavic3 recording
 
-The dotted blue line shows the full reference flight. The green trace follows the confirmed track matched to that reference as the flight unfolds. Vertical guides show its height above the displayed reference plane. With seed 3, the simulator recorded **11.95 seconds** of flight. The matched track’s 3D position RMSE was **0.104 m** across sampled timestamps.
+This replay covers **118.9 seconds of held-out field data**. The indigo line follows the Leica reference. Orange shows the nearest confirmed estimate within 3 m of that reference. When the match disappears, the line breaks. When a different track becomes the closest match, its segment starts with its own ID.
 
-![Synchronized sensor arrivals and position error across the same flight. The vertical cursor advances over LiDAR, radar and camera scans while the adjacent chart traces error in metres.](docs/showcase/signals.gif)
+The interactive study offers **oblique, plan, and elevation views**. Use **ID change**, **Match gap**, and **Match returns** to jump directly to examples in the recording. Pause to compare the reference and estimated XYZ displacements at the displayed scan.
 
-Read the two panels at the same timestamp. Each mark on the left is a scan on a sensor’s clock. On the right, the green dot gives the distance between the fused estimate and the simulator’s known position. Scrub the interactive replay to inspect an individual update, or select half speed to follow several in sequence.
+![Recorded LiDAR, radar and camera scan counts alongside the matched position error. Empty sections of the error chart mark times without a match.](docs/showcase/signals.gif)
 
-The browser interpolates positions for playback. The scan marks and error values come directly from the recorded simulation samples. The Mavic3 results below use a separate field recording. [Simulation source](athena/sim.py) · [Fusion test](tests/test_tracker.py) · [Replay samples](showcase/assets/simulation.json)
+| Reading | What it represents |
+| --- | --- |
+| Sensor arrivals | Clock-corrected scan counts in quarter-second bins. The held-out interval contains 1,112 LiDAR scans, 1,779 radar scans, and 3,560 camera frames. A frame can have zero detections. |
+| Position error | 3D distance between the nearest matched estimate and interpolated Leica position at the bin’s last scan. A blank means no match within 3 m. |
+| Reference and fused XYZ | Displacement in metres from the reference position at the eval boundary. The height component is relative to that position. |
+
+The previews compress the recording in time. The interactive player defaults to real-time playback. Rendering uses 476 display bins, while the results table below uses the full evaluation run. [Rendered samples and provenance](showcase/assets/field-study.json) · [Evaluation method](docs/TRD.md)
+
+The field replay, derived display samples and both animations adapt MMAUD by Yuan et al. (ICRA 2024) and are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). [Original dataset](https://github.com/ntu-aris/MMAUD)
 
 ## Highlights
 

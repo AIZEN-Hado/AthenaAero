@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const lime = "#d2fb80", blue = "#87c9e3", soft = "#a5b1a7";
+const orange = "#b6411f", indigo = "#403c91", soft = "#56546a";
 function surface(id) {
   const canvas = el(id), w = canvas.clientWidth, h = canvas.clientHeight;
   const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -32,61 +32,104 @@ function caption(ctx, text, x, y, color=soft) {
   ctx.fillStyle=color; ctx.fillText(text,x,y);
 }
 async function init() {
-  const response = await fetch("assets/simulation.json");
-  if (!response.ok) throw Error("Could not load the simulation.");
-  const {rows, events,track} = await response.json();
-  const end=rows.at(-1)[0], truth=rows.map(r=>r.slice(1,4)), fused=rows.map(r=>r.slice(4));
-  const errors=fused.map((p,i)=>Math.hypot(...p.map((v,k)=>v-truth[i][k])));
-  const yMax=Math.ceil(Math.max(...errors)*10)/10;
+  const response = await fetch("assets/field-study.json");
+  if (!response.ok) throw Error("Could not load the recording");
+  const {rows, counts, duration:end} = await response.json();
+  const truth = rows.map(r => r.slice(1,4));
+  const estimates = rows.map(r => r[7] === null ? null : r.slice(4,7));
+  const errors = estimates.map((p,i) => p && Math.hypot(...p.map((v,k) => v-truth[i][k])));
+  const points = truth.concat(estimates.filter(Boolean));
+  const floor = Math.floor(Math.min(...points.map(p=>p[2]))/5)*5;
+  const sensors = Object.keys(counts);
+  const peak = Math.max(...sensors.flatMap(name=>counts[name]));
   let time=0, running=!matchMedia("(prefers-reduced-motion: reduce)").matches, last=null, frame=null;
-  const lerp=(a,b,f)=>a.map((v,k)=>v+(b[k]-v)*f);
   function draw() {
-    const j=rows.findIndex(r=>r[0]>time), i=j<0?rows.length-1:Math.max(j-1,0);
-    const k=Math.min(i+1,rows.length-1), f=k===i?0:(time-rows[i][0])/(rows[k][0]-rows[i][0]);
-    const {ctx,w,h}=surface("flight"), scale=Math.min((w-60)/42,(h-64)/20);
-    const project=([x,y,z])=>[w*.5+scale*(.93*(y-15)+.37*(x-8)),h*.57+scale*(.38*(x-8)-.24*(y-15)-.9*(z-35))];
-    const plane=32;
-    for(let x=-10;x<=26;x+=2) line(ctx,[project([x,-6,plane]),project([x,38,plane])],"#3b514133");
-    for(let y=-6;y<=38;y+=2) line(ctx,[project([-10,y,plane]),project([26,y,plane])],"#536d5945");
-    for(let y=0;y<=30;y+=10) {
-      const [px,py]=project([20,y,plane]);caption(ctx,y+" m",px,py+10,"#7b9281");
+    const next = rows.findIndex(r => r[0] > time);
+    const i = next < 0 ? rows.length-1 : next-1;
+    const current = rows[i];
+    const bin = Math.min(rows.length-1,Math.max(0,i));
+    const id = current?.[7], matched = id != null;
+    const {ctx,w,h} = surface("flight");
+    const view = el("view").value;
+    function project([x,y,z]) {
+      if(view==="plan") return [y,-x];
+      if(view==="side") return [y,-z];
+      return [.88*y+.48*x, .27*x-.18*y-.94*z];
     }
-    const ref=truth.map(project);
-    line(ctx,ref,blue,1.6,[3,4]);
-    for(let a=0;a<=i;a+=22) {
-      const p=fused[a];line(ctx,[project(p),project([p[0],p[1],plane])],"#b9de7d44",1,[2,3]);
+    const projected = points.map(project);
+    const low = [0,1].map(k=>Math.min(...projected.map(p=>p[k])));
+    const high = [0,1].map(k=>Math.max(...projected.map(p=>p[k])));
+    const scale = Math.min((w-92)/(high[0]-low[0]),(h-85)/(high[1]-low[1]));
+    function pixel(p) {
+      const [x,y]=project(p);
+      return [w/2+(x-(high[0]+low[0])/2)*scale,h/2+7+(y-(high[1]+low[1])/2)*scale];
     }
-    const head=lerp(fused[i],fused[k],f), pos=project(head);
-    const history=fused.slice(0,i+1).map(project).concat([pos]);
-    line(ctx,history,"#d2fb8026",7);line(ctx,history,lime,2.5);
-    dot(ctx,...ref[0],3,blue);dot(ctx,...pos,10,"#d2fb8026");dot(ctx,...pos,4,lime);
-    const tx=Math.min(w-103,Math.max(12,pos[0]+17)),ty=Math.max(45,pos[1]-22);
-    line(ctx,[pos,[tx,ty+3],[tx+70,ty+3]],"#a4bb83",1);
-    caption(ctx,"TRACK  "+String(track).padStart(2,"0"),tx,ty,lime);
-    caption(ctx,"Z  "+head[2].toFixed(2)+" m",tx,ty+17);
-    const {ctx:s,w:sw,h:sh}=surface("sensors");
-    let idx=0;
-    for(const [sensor,color] of [["lidar",lime],["radar","#ffbd86"],["camera",blue]]) {
-      const y=12+idx++*21;
-      caption(s,sensor.toUpperCase(),0,y+2,color);
-      for(const t of events[sensor]) {
-        const x=58+(sw-62)*t/end;s.fillStyle=t<=time?color:"#405347";s.fillRect(x,y-7,1,10);
+    for(let n=-25;n<=25;n+=5) {
+      line(ctx,[pixel([n,-25,floor]),pixel([n,25,floor])],"#bdb5a485");
+      line(ctx,[pixel([-25,n,floor]),pixel([25,n,floor])],"#bdb5a485");
+    }
+    line(ctx,truth.map(pixel),indigo,1.8,[3,4]);
+    let segment=[];
+    for(let j=0;j<=i;j++) {
+      if(!estimates[j] || rows[j][7]!==rows[j-1]?.[7]) {
+        line(ctx,segment,orange,2.6);segment=[];
       }
+      if(estimates[j]) segment.push(pixel(estimates[j]));
     }
-    const cursor=58+(sw-62)*time/end;line(s,[[cursor,0],[cursor,sh]],"#ffffff",1.4);
+    line(ctx,segment,orange,2.6);
+    const fraction=current && next>=0 ? (time-current[0])/(rows[next][0]-current[0]) : 0;
+    function tween(a,b) {return a.map((v,k)=>v+(b[k]-v)*fraction);}
+    const reference=current && next>=0 ? tween(truth[i],truth[next]) : truth[i];
+    if(current) dot(ctx,...pixel(reference),4,indigo);
+    if(matched) {
+      const head=next>=0 && rows[next][7]===id ? tween(estimates[i],estimates[next]) : estimates[i];
+      const [x,y]=pixel(head);
+      line(ctx,[pixel(estimates[i]),[x,y]],orange,2.6);
+      dot(ctx,x,y,10,"#bc472c32");dot(ctx,x,y,4,orange);
+      line(ctx,[[x,y],pixel(reference)],orange,1);
+      caption(ctx,"ID "+id,Math.min(x+9,w-44),Math.max(42,y-7),orange);
+    }
+    line(ctx,[[20,h-25],[20+scale*5,h-25]],soft,2);
+    caption(ctx,"5 m",20,h-32);
+    const {ctx:s,w:sw,h:sh}=surface("sensors");
+    const colWidth=(sw-63)/rows.length;
+    sensors.forEach((name,index)=>{
+      const y=14+index*20;
+      caption(s,name.toUpperCase(),0,y,soft);
+      counts[name].forEach((n,j)=>{
+        s.fillStyle="rgba(63,57,138,"+(.06+.88*n/peak)+")";
+        s.fillRect(57+j*colWidth,y-9,colWidth+.1,11);
+      });
+    });
+    const cursor=57+(sw-63)*time/end;
+    line(s,[[cursor,0],[cursor,sh]],orange,2);
     const {ctx:g,w:gw,h:gh}=surface("residual");
-    const gx=t=>38+(gw-40)*t/end, gy=d=>gh-8-(gh-19)*d/yMax;
-    for(const value of [0,yMax/2,yMax]){
-      caption(g,value.toFixed(2),0,gy(value)+3);
-      line(g,[[35,gy(value)],[gw,gy(value)]],"#35443a");
+    const gx=t=>30+(gw-36)*t/end, gy=value=>gh-8-(gh-16)*value/3;
+    for(const value of [0,1,2,3]){
+      caption(g,value+" m",0,gy(value)+3);
+      line(g,[[28,gy(value)],[gw,gy(value)]],"#cec7bc");
     }
-    const graph=errors.map((v,index)=>[gx(rows[index][0]),gy(v)]);
-    line(g,graph,"#48594d");line(g,graph.slice(0,i+1),lime,1.5);
-    dot(g,...graph[i],2.5,lime);
-    el("error").textContent=errors[i].toFixed(3)+" m";
+    let series=[];
+    errors.forEach((error,j)=>{
+      if(error===null || rows[j][7]!==rows[j-1]?.[7]){
+        line(g,series,indigo,1.2);series=[];
+      }
+      if(error!==null)series.push([gx(rows[j][0]),gy(error)]);
+    });
+    line(g,series,indigo,1.2);
+    line(g,[[gx(time),0],[gx(time),gh]],"#a44a3288");
+    if(matched)dot(g,gx(current[0]),gy(errors[i]),3,orange);
+    el("error").textContent=matched?errors[i].toFixed(2)+" m":"—";
+    el("match").textContent=!current?"Awaiting first sample":matched?"Matched · track "+id:"No match within 3 m";
+    const coords=p=>p?p.map(v=>v.toFixed(1)).join(" / ")+" m":"—";
+    el("xyz").textContent=coords(current&&truth[i]);
+    el("fused").textContent=coords(current&&estimates[i]);
+    el("traffic").textContent=current?sensors.map(name=>counts[name][bin]).join(" / "):"—";
     el("clock").textContent=time.toFixed(2)+" s";el("seek").value=time;
     el("play").textContent=running?"Pause":"Play";el("play").setAttribute("aria-label",running?"Pause replay":"Play replay");
   }
+  el("view").onchange=draw;
+
   function animate(now) {
     frame=null;
     if(last!==null) time=(time+Math.min((now-last)/1000,.15)*Number(el("rate").value))%end;
@@ -97,6 +140,16 @@ async function init() {
     running=value;last=null;
     if(frame!==null) cancelAnimationFrame(frame);
     frame=running?requestAnimationFrame(animate):null;draw();
+  }
+  const landmarks={
+    switch:rows.findIndex((r,j)=>j>0 && r[7]!=null && rows[j-1][7]!=null && r[7]!==rows[j-1][7]),
+    gap:rows.findIndex(r=>r[7]===null),
+    return:rows.findIndex((r,j)=>j>0 && rows[j-1][7]===null && r[7]!=null)
+  };
+  for(const button of document.querySelectorAll("[data-landmark]")){
+    const index=landmarks[button.dataset.landmark];
+    button.disabled=index<0;
+    button.onclick=()=>{time=rows[index][0];setPlaying(false);};
   }
   el("play").onclick=()=>setPlaying(!running);
   el("seek").max=end;
