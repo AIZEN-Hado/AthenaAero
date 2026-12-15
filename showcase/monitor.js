@@ -1,5 +1,6 @@
 "use strict";
-const muted = "#9d97b4", trail = 8, fresh = 1;
+// Dark console palette; canvas.js colours suit the light field-notes page.
+const paint = {alert: "#ff8a5c", ref: "#a9a4ff", text: "#c9cbe0", quiet: "#7f86a0", ring: "#2b3245"}, trail = 8, fresh = 1;
 
 // Zone entry times per track from the quarter-second display samples (shortcut: coarser than the exported full-rate alerts).
 function entries(tracks, radius) {
@@ -46,28 +47,28 @@ async function init() {
     const {ctx, w, h} = surface("map"), scale = Math.min(w, h) / 2 / 19, cx = w / 2, cy = h / 2 + 6;
     const pixel = ([x, y]) => [cx + x * scale, cy - y * scale];
     for (let r = 5; r <= 15; r += 5) {
-      ctx.beginPath(); ctx.arc(cx, cy, r * scale, 0, Math.PI * 2); ctx.strokeStyle = "#cfc7b7"; ctx.lineWidth = 1; ctx.stroke();
-      caption(ctx, r + " m", cx + r * scale * .71 + 3, cy - r * scale * .71 - 3);
+      ctx.beginPath(); ctx.arc(cx, cy, r * scale, 0, Math.PI * 2); ctx.strokeStyle = paint.ring; ctx.lineWidth = 1; ctx.stroke();
+      caption(ctx, r + " m", cx + r * scale * .71 + 3, cy - r * scale * .71 - 3, paint.quiet);
     }
     ctx.beginPath(); ctx.arc(cx, cy, radius * scale, 0, Math.PI * 2);
-    ctx.fillStyle = "#ae3d1d14"; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = orange; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = indigo; ctx.fillRect(cx - 4, cy - 4, 8, 8); caption(ctx, "RIG", cx + 7, cy + 12, indigo);
+    ctx.fillStyle = paint.alert + "14"; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = paint.alert; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = paint.ref; ctx.fillRect(cx - 4, cy - 4, 8, 8); caption(ctx, "RIG", cx + 7, cy + 12, paint.ref);
 
     const reference = truth[Math.max(latest(truth, time), 0)];
     const [rx, ry] = pixel(reference.slice(1));
     ctx.beginPath(); ctx.moveTo(rx, ry - 6); ctx.lineTo(rx + 6, ry); ctx.lineTo(rx, ry + 6); ctx.lineTo(rx - 6, ry); ctx.closePath();
-    ctx.strokeStyle = indigo; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = paint.ref; ctx.lineWidth = 1.5; ctx.stroke();
 
     const active = [];
     for (const [id, rows] of Object.entries(tracks)) {
       const i = latest(rows, time);
       if (i < 0 || time - rows[i][0] > fresh) continue;
-      const [t, x, y, z] = rows[i], inside = Math.hypot(x, y) < radius, color = inside ? orange : muted;
+      const [t, x, y, z] = rows[i], inside = Math.hypot(x, y) < radius, color = inside ? paint.alert : paint.quiet;
       const history = rows.slice(0, i + 1).filter(r => r[0] > time - trail).map(r => pixel(r.slice(1)));
       line(ctx, history, color + "99", 1.6);
       const [px, py] = pixel([x, y]);
       dot(ctx, px, py, inside ? 5 : 3.5, color);
-      caption(ctx, id, px + 7, py - 6, inside ? orange : soft);
+      caption(ctx, id, px + 7, py - 6, inside ? paint.alert : paint.text);
       const previous = rows[Math.max(i - 1, 0)], dt = t - previous[0];
       active.push({id, range: Math.hypot(x, y), z, speed: dt > 0 ? Math.hypot(x - previous[1], y - previous[2], z - previous[3]) / dt : 0, inside});
     }
@@ -90,7 +91,7 @@ async function init() {
     el("notices").textContent = past.length;
     el("clock").textContent = time.toFixed(1) + " s";
     el("seek").value = time;
-    el("log").replaceChildren(...past.slice(-8).reverse().map(([t, id]) => {
+    el("log").replaceChildren(...past.slice(-12).reverse().map(([t, id]) => {
       const item = document.createElement("li");
       item.textContent = `T+${t.toFixed(1)} s · Track ${id} entered the ${radius} m zone`;
       return item;
@@ -100,21 +101,21 @@ async function init() {
     const peak = Math.max(...sensors.flatMap(name => counts[name]));
     sensors.forEach((name, row) => {
       const y = 6 + row * 20;
-      caption(s, name.toUpperCase(), 0, y + 9);
+      caption(s, name.toUpperCase(), 0, y + 9, paint.text);
       counts[name].forEach((count, bin) => {
-        s.fillStyle = `rgba(64,60,145,${.12 + .88 * count / peak})`;
+        s.fillStyle = `rgba(169,164,255,${.1 + .9 * count / peak})`;
         s.fillRect(58 + (sw - 62) * bin / bins, y, Math.max((sw - 62) / bins, 1), 12);
       });
     });
     const cursor = 58 + (sw - 62) * time / end;
-    line(s, [[cursor, 0], [cursor, sh]], orange, 1.5);
+    line(s, [[cursor, 0], [cursor, sh]], paint.alert, 1.5);
 
     const {ctx: g, w: gw, h: gh} = surface("timeline"), at = t => 8 + (gw - 16) * t / end;
-    for (const [start, stop] of presence) { g.fillStyle = "#403c9155"; g.fillRect(at(start), 14, Math.max(at(stop) - at(start), 2), 20); }
-    for (const [t] of alerts) line(g, [[at(t), 38], [at(t), 52]], orange, 1.5);
-    caption(g, "Leica in zone (exported radius)", 8, 10);
-    caption(g, "Notices", 8, 63, orange);
-    line(g, [[at(time), 0], [at(time), gh]], indigo, 1.5);
+    for (const [start, stop] of presence) { g.fillStyle = paint.ref + "55"; g.fillRect(at(start), 14, Math.max(at(stop) - at(start), 2), 20); }
+    for (const [t] of alerts) line(g, [[at(t), 38], [at(t), 52]], paint.alert, 1.5);
+    caption(g, "Leica in zone (exported radius)", 8, 10, paint.text);
+    caption(g, "Notices", 8, 63, paint.alert);
+    line(g, [[at(time), 0], [at(time), gh]], paint.text, 1.5);
   }
 
   function animate(now) {
