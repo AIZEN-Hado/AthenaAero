@@ -11,7 +11,9 @@ from athena.tracker import run, sensor_offset
 from athena.types import Measurement, Scan
 
 # Unit tests pin the lifecycle values they exercise; the tuned defaults may change.
-CONFIG = replace(load_config().tracker, confirm=(3, 5), delete_after_s=1.0)
+CONFIG = replace(
+    load_config().tracker, confirm=(3, 5), delete_after_s=1.0, report_min_z_m=-np.inf
+)
 IDENTITY = (torch.eye(3, dtype=torch.float64), torch.zeros(3, dtype=torch.float64))
 R = 0.01 * np.eye(3)
 
