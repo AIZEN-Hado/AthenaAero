@@ -106,3 +106,7 @@ A radar refit on M300 (558/764 inlier frames, RMS 0.259 m, δ −162 ms) disagre
 ## V1 Phantom4 local extraction (M11)
 
 `runs/20261215T181904Z-pham4-extract/extract.py` (the M300 script with the sequence renamed) ran on the pinned revision after the M11 configuration was frozen. It used 1,787 LiDAR frames (1,750 detections), 2,832 radar frames (1,306 detections) and 884 Leica samples. The first download silently missed 177 radar files; a second `snapshot_download` fetched them. Fits: LiDAR δ −29 ms, 136 of 168 inlier frames, RMS 0.155 m. Radar δ +277 ms, 133 of 210, RMS 0.278 m. Streams are in `data/streams/pham4/` (private, not committed).
+
+## Radar export accumulates (M12)
+
+`radar_enhance_pcl` republishes an accumulated cloud at 15 Hz. Mavic3 repeats 95% of the previous file's rows, and 80% even 10 files back. M300 repeats 99% (96%). In a 120-file sample, 36% (Mavic3), 8% (M300) and 62% (Phantom4) of files held any new row, and the median file held none. Exact row equality identifies the repeats. LiDAR (`lidar_360`) also repeats about 58% of each file's points; it is left unchanged. Fresh-only radar streams hold 1,253 (Mavic3), 1,537 (M300) and 846 (Phantom4) detections, against 1,632, 3,272 and 1,306 before (`runs/20261215T212550Z-radar-fresh/`).

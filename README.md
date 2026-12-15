@@ -90,6 +90,28 @@ The same `athena.toml` was run on V1 M300, a larger drone flown on the same rig.
 
 **The pipeline does not transfer without retuning.** The LiDAR track on the drone stays accurate, with a 0.18 m median matched error and a mean bias under 0.1 m. However, 143 false tracks appear in 2.4 minutes. They move by up to 30 m at a median height of 2.5 m, between 11 and 43 m from the rig, which fits people or moving vegetation. The background model is built from the first 30% of the recording, and the Mavic3 height gate is too low for this site. Radar alone fails, consistent with the unverified radar rotation (OQ-12). Retuning on M300's eval split would void this test. A site-adaptive clutter model, tuned on calib splits and checked on a third recording, is the next step.
 
+### Radar fix (M12)
+
+Radar failed on every recording for two reasons, both now addressed (ADR-047):
+
+1. **The radar export accumulates.** In `radar_enhance_pcl`, 95–99% of each file's points repeat the previous file. The median file holds no new point at all. The tracker had been fusing stale returns as fresh, independent measurements. Extraction now keeps only rows that are new since the previous file (`detect.radar.fresh_only`).
+2. **The radar roll was unobservable.** The radar sees the drone almost only near its boresight, so every per-recording fit disagreed by a roll about that axis: 26° to 150°, with axis alignment 0.89–0.99. A joint fit across recordings and a dedicated calibration-flight fit both failed their preregistered stability rules. The long-range M300 fits put the radar axes parallel to the LiDAR within 1.5°. The radar rotation is now the LiDAR's (parallel mount). Its clock is the LiDAR clock plus a −0.324 s latency measured once on the M300 calibration flight. Only the lever arm is fitted on each calib split: 0.11–0.15 m, with RMS 0.11–0.18 m against 0.26–0.32 m before.
+
+M11 → M12 on the eval splits:
+
+| Recording | Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Run under `runs/` |
+|---|---|---:|---:|---:|---:|---:|---|
+| Mavic3 | Radar | 1.026 → 0.588 | 0.281 → 0.299 | 3 → 2 | 2.0 → 18.7 | 26.0 → 1.7 | `20261215T212739Z-m12-mavic3-radar` |
+| Mavic3 | LiDAR + radar | 0.688 → 0.435 | 0.719 → 0.737 | 8 → 5 | 3.0 → 20.7 | 10.5 → 1.3 | `20261215T212748Z-m12-mavic3-lidar-radar` |
+| Mavic3 | Radar + camera | 0.747 → 0.736 | 0.395 → 0.384 | 9 → 0 | 2.0 → 18.7 | 18.7 → 22.4 | `20261215T212803Z-m12-mavic3-radar-camera` |
+| Mavic3 | LiDAR + radar + camera | 0.729 → 0.690 | 0.862 → 0.915 | 10 → 1 | 3.5 → 21.2 | 14.2 → 16.4 | `20261215T212831Z-m12-mavic3-lidar-radar-camera` |
+| Phantom4 | Radar | 2.379 → 0.606 | 0.028 → 0.361 | 3 → 1 | 2.3 → 0.9 | 307.1 → 4.1 | `20261215T212910Z-m12-pham4-radar` |
+| Phantom4 | LiDAR + radar | 1.055 → 0.493 | 0.451 → 0.802 | 6 → 4 | 2.7 → 0.9 | 54.0 → 3.5 | `20261215T212918Z-m12-pham4-lidar-radar` |
+| M300 (calibration flight) | Radar | 1.887 → 0.628 | 0.094 → 0.416 | 4 → 2 | 6.3 → 7.1 | 153.0 → 4.7 | `20261215T212843Z-m12-m300-radar` |
+| M300 (calibration flight) | LiDAR + radar | 1.101 → 0.632 | 0.479 → 0.800 | 8 → 7 | 25.8 → 23.3 | 71.3 → 23.9 | `20261215T212902Z-m12-m300-lidar-radar` |
+
+Radar now tracks on its own across recordings. Its NEES is 1.7–4.7, against 26–307 before. Fused with LiDAR, it reaches 0.80 coverage on Phantom4 and M300, about twice LiDAR alone. Mavic3 full fusion reaches 0.915 coverage with one ID switch. **The open problem is false tracks on Mavic3**, which rose from 3.5 to 21.2 per minute. The new points include transient Mavic3 clutter that the persistence filter does not remove. M300's eval split is now calibration data, so its rows are not a test. Mavic3 and Phantom4 eval data informed the diagnosis. The clean test is Mavic2 (below).
+
 ### Third recording: Phantom4 clean test (M11)
 
 **The LiDAR tracker transfers to an unseen recording.** V1 Phantom4 was downloaded and extracted only after the M11 configuration was committed (`f2bf6e2`). It was scored once with no changes. Its extrinsics were fitted on its own calib split with the same procedure: LiDAR 136 of 168 frames at 0.155 m RMS, radar 133 of 210 at 0.278 m (`runs/20261215T181904Z-pham4-extract/`). Eval split:
