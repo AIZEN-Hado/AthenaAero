@@ -6,6 +6,8 @@
 
 ## Done
 
+- Published the seed-3 synthetic flight replay and two animated README previews. Recorded evidence is in `runs/showcase-sim-seed3/simulation.json`. [Interactive flight study](https://athenaaero-flight-study.zoe199878.workers.dev)
+
 - Agent guide (`AGENTS.md`, `CLAUDE.md`), PRD, TRD, architecture, data notes, plan, runbook, decisions.
 - Python 3.11 package and locked dependencies, TRD §11 defaults, push CI, devcontainer and package import smoke test.
 - M0 passed locally and in [push CI](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49113448084).

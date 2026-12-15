@@ -1,14 +1,20 @@
 # AthenaAero
 
-**Asynchronous multi-sensor drone tracking on real recordings.** AthenaAero fuses LiDAR, mmWave radar and a fisheye camera from the [MMAUD](https://github.com/ntu-aris/MMAUD) anti-UAV dataset into one 3D track per drone. It's evaluated against Leica ground truth, which is accurate to the millimetre.
+**Asynchronous 3D tracking with LiDAR, mmWave radar, and a fisheye camera.** AthenaAero updates a drone’s estimated position whenever a sensor delivers a measurement. The project includes a reproducible flight simulator and a separate evaluation on the MMAUD Mavic3 recording against Leica ground truth.
 
-```
-LiDAR / radar points ─► background model + clustering ─┐
-Fisheye camera ─► RF-DETR (ONNX / TensorRT FP16) ───────┼─► time-ordered scans ─► EKF tracker ─► tracks
-                                                        │     (per-sensor clock offsets)  (likelihood gating,
-Leica GT ──────────────────────────────────────────────┘                               Hungarian, M-of-N)
-                                    └─► SE(3) + time alignment (calib split) ─► metrics (eval split)
-```
+[**Open the interactive flight study ↗**](https://athenaaero-flight-study.zoe199878.workers.dev) · [Mavic3 results](#results) · [Reproduce the project](#reproduce)
+
+[![Animated 3D flight study showing the fused track in green following the simulator’s dotted blue reference trajectory.](docs/showcase/flight.gif)](https://athenaaero-flight-study.zoe199878.workers.dev)
+
+### Inside the simulated flight
+
+The dotted blue line shows the full reference flight. The green trace follows the confirmed track matched to that reference as the flight unfolds. Vertical guides show its height above the displayed reference plane. With seed 3, the simulator recorded **11.95 seconds** of flight. The matched track’s 3D position RMSE was **0.104 m** across sampled timestamps.
+
+![Synchronized sensor arrivals and position error across the same flight. The vertical cursor advances over LiDAR, radar and camera scans while the adjacent chart traces error in metres.](docs/showcase/signals.gif)
+
+Read the two panels at the same timestamp. Each mark on the left is a scan on a sensor’s clock. On the right, the green dot gives the distance between the fused estimate and the simulator’s known position. Scrub the interactive replay to inspect an individual update, or select half speed to follow several in sequence.
+
+The browser interpolates positions for playback. The scan marks and error values come directly from the recorded simulation samples. The Mavic3 results below use a separate field recording. [Simulation source](athena/sim.py) · [Fusion test](tests/test_tracker.py) · [Replay samples](showcase/assets/simulation.json)
 
 ## Highlights
 
