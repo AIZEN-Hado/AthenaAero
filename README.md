@@ -63,6 +63,33 @@ Mavic3 eval split (the last 70%). All six rows use the same LiDAR-derived alignm
 
 The calibration-only camera confirmation gate reduced false tracks from 3.54 per minute to zero, with coverage dropping from 68.1% to 64.5% and RMSE rising from 0.198 m to 0.661 m. The preselected rule required preserving baseline coverage, so the held-out ablation leaves the gate off. See `runs/20261214T221648Z-runpod-m8/gate_calibration.json` and ADR-035.
 
+### Clutter suppression (M10)
+
+Two tracker rules were tested on the Mavic3 calib split only (`runs/20261215T175000Z-clutter-sweep/`), with the selection rule fixed in advance: fewest calib false tracks while calib coverage stays within 0.01 of the baseline. A 1.5 m report height gate (`tracker.report_min_z_m`) cut calib false tracks from 3.54 to 2.36 per minute with no coverage change. A deletion timer for tracks without LiDAR or radar updates (`tracker.sustain_after_s`) did not reduce calib false tracks, so it stays off (ADR-045). All six sets were re-run on the eval split with the gate:
+
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min (M8 → M10) | NEES | Run under `runs/` |
+|---|---:|---:|---:|---:|---:|---|
+| LiDAR | 0.276 | 0.428 | 2 | 10.1 → 1.0 | 1.1 | `20261215T175036Z-m10-mavic3-lidar` |
+| Radar | 0.977 | 0.279 | 4 | 3.0 → 3.0 | 32.1 | `20261215T175043Z-m10-mavic3-radar` |
+| LiDAR + radar | 0.656 | 0.717 | 9 | 12.6 → 4.5 | 12.8 | `20261215T175052Z-m10-mavic3-lidar-radar` |
+| LiDAR + camera | 0.730 | 0.560 | 1 | 10.1 → 1.0 | 12.1 | `20261215T175109Z-m10-mavic3-lidar-camera` |
+| Radar + camera | 0.941 | 0.279 | 15 | 2.5 → 2.5 | 25.6 | `20261215T175123Z-m10-mavic3-radar-camera` |
+| LiDAR + radar + camera | 0.762 | 0.838 | 11 | 12.6 → 4.5 | 16.7 | `20261215T175141Z-m10-mavic3-lidar-radar-camera` |
+
+False tracks fell by 90% with LiDAR and 64% with full fusion, for a coverage cost of at most 0.003. Ground-level clutter near the rig accounted for most of them. The remaining radar false tracks are stationary returns at altitude, which a height gate does not remove. These runs overlapped a CPU-heavy extraction, so their latency is not reported.
+
+### Second recording: V1 M300 with no retuning (M10)
+
+The same `athena.toml` was run on V1 M300, a larger drone flown on the same rig. Only the ADR-021/032 extrinsic fits ran on M300's own calib split (`runs/20261215T175049Z-m300-extract/`): LiDAR 72 of 100 frames at 0.127 m RMS, and radar 119 of 193 at 0.282 m. M300 has no camera detector run, so the camera is left out. Eval split, 2.4 minutes:
+
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Align residual (m) | Run under `runs/` |
+|---|---:|---:|---:|---:|---:|---:|---|
+| LiDAR | 0.631 | 0.396 | 2 | 59.6 | 57.4 | 0.317 | `20261215T175208Z-m10-m300-lidar` |
+| Radar | 1.958 | 0.094 | 2 | 5.4 | 202.1 | 11.467 | `20261215T175216Z-m10-m300-radar` |
+| LiDAR + radar | 1.189 | 0.489 | 5 | 28.8 | 87.7 | 0.435 | `20261215T175231Z-m10-m300-lidar-radar` |
+
+**The pipeline does not transfer without retuning.** The LiDAR track on the drone stays accurate, with a 0.18 m median matched error and a mean bias under 0.1 m. However, 143 false tracks appear in 2.4 minutes. They move by up to 30 m at a median height of 2.5 m, between 11 and 43 m from the rig, which fits people or moving vegetation. The background model is built from the first 30% of the recording, and the Mavic3 height gate is too low for this site. Radar alone fails, consistent with the unverified radar rotation (OQ-12). Retuning on M300's eval split would void this test. A site-adaptive clutter model, tuned on calib splits and checked on a third recording, is the next step.
+
 ### Tracker benchmark on two RunPod CPU cores
 
 The six runs pin two distinct Intel Xeon Gold 6133 cores and use two PyTorch threads. The reports are in `runs/20261214T221648Z-runpod-m8/summary/tracker/`.

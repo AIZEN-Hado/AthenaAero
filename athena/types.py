@@ -26,6 +26,7 @@ class Track:
     P: Tensor
     t: float
     t_update: float
+    t_position: float
     hits: deque[bool]
     confirmed: bool
     sensors: set[str]

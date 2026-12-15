@@ -122,3 +122,35 @@ def test_confirmation_waits_for_a_required_sensor() -> None:
     )
     estimates = run([*scans, (detection.t, "camera", [detection])], models, gated)
     assert [(t, track_id) for t, track_id, _, _ in estimates] == [(0.45, 0)]
+
+
+def test_camera_updates_cannot_sustain_a_track_without_a_position_sensor() -> None:
+    lidar = _pos3_scans([[(0.0, 0.0, 10.0)]] * 5)
+    intrinsics = simulate(load_config()).intrinsics
+    centre = np.array([intrinsics.cx, intrinsics.cy])
+    pixels: list[Scan] = [
+        (t, "camera", [Measurement(t, "camera", "pixel", centre, np.eye(2))])
+        for t in np.arange(5, 30) * 0.1
+    ]
+    models = {
+        "lidar": sensor_model("pos3", IDENTITY),
+        "camera": sensor_model("pixel", IDENTITY, intrinsics),
+    }
+
+    kept = run([*lidar, *pixels], models, CONFIG)
+    cut = run([*lidar, *pixels], models, replace(CONFIG, sustain_after_s=1.0))
+
+    # The last LiDAR update is at 0.4 s; camera bearings alone keep the track only without the timer.
+    assert max(t for t, _, _, _ in kept) > 2.8
+    assert max(t for t, _, _, _ in cut) <= 1.4 + 1e-9
+
+
+def test_estimates_below_the_report_height_are_withheld() -> None:
+    scans = _pos3_scans([[(0.0, 0.0, 10.0), (5.0, 0.0, -0.5)]] * 6)
+    models = {"lidar": sensor_model("pos3", IDENTITY)}
+
+    every = run(scans, models, CONFIG)
+    airborne = run(scans, models, replace(CONFIG, report_min_z_m=0.0))
+
+    assert {track_id for _, track_id, _, _ in every} == {0, 1}
+    assert {track_id for _, track_id, _, _ in airborne} == {0}

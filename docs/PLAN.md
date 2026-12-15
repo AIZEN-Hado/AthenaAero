@@ -113,6 +113,17 @@ Accept:
 - The page states that it replays recorded data, and that a radius changed in the browser re-scores the display only. The measured audit applies to the exported radius.
 - Ruff, Pyright and pytest pass. The page renders without console errors at desktop and phone width.
 
+### M10: Clutter suppression and a second recording (after M9)
+
+Build: two tracker rules for clutter, tuned on the Mavic3 calib split only. `tracker.sustain_after_s` deletes a track that no position sensor (LiDAR or radar) has updated within that time, so camera bearings alone cannot keep it alive. `tracker.report_min_z_m` withholds confirmed estimates below that height in `B`. Then V1 M300 streams are extracted locally (LiDAR, radar, Leica). The extrinsics are fitted on its own calib split with the unchanged ADR-021/032 procedure, and the LiDAR, radar and LiDAR + radar runs use the final `athena.toml` with no retuning.
+
+Accept:
+- Unit tests cover both rules.
+- The calib sweep is recorded under `runs/`. Its preregistered rule: minimise calib false tracks per minute while calib coverage stays within 0.01 of the baseline, with ties going to the lighter setting.
+- Every Mavic3 ablation row is re-run with the chosen values and reported on the eval split beside the M8 numbers.
+- The M300 eval-split metrics are reported as they come out, including any failure.
+- Ruff, Pyright and pytest pass.
+
 ## 2. Critical path
 
 ```

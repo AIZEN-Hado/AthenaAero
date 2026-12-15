@@ -17,6 +17,9 @@ class TrackerConfig:
     delete_after_s: float
     p_max: float
     sigma_v0: float
+    # The defaults reproduce the pre-M10 tracker for run copies of athena.toml that lack these keys.
+    sustain_after_s: float = math.inf
+    report_min_z_m: float = -math.inf
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +131,13 @@ def _validate(config: Config) -> None:
         # -inf is allowed and turns the height gate off.
         if not monitor.min_height_m < float("inf"):
             raise ConfigError("monitor.min_height_m must be below infinity")
+    # inf turns the position-sensor deletion timer off; -inf turns the report height gate off.
+    if not tracker.sustain_after_s >= tracker.delete_after_s:
+        raise ConfigError(
+            "tracker.sustain_after_s must be at least tracker.delete_after_s"
+        )
+    if not tracker.report_min_z_m < math.inf:
+        raise ConfigError("tracker.report_min_z_m must be below infinity")
     if not _finite(tracker.q) or tracker.q < 0:
         raise ConfigError("tracker.q must be finite and nonnegative")
     for key, value in {

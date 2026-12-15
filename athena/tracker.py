@@ -35,7 +35,7 @@ def _initiate(
     P = cast(Tensor, torch.block_diag(J @ R @ J.mT, velocity))  # pyright: ignore[reportUnknownMemberType]
     x = torch.cat((position(z), z.new_zeros(3)))
     hits = deque([True], maxlen=config.confirm[1])
-    return Track(track_id, x, P, t, t, hits, False, {sensor})
+    return Track(track_id, x, P, t, t, t, hits, False, {sensor})
 
 
 def run(
@@ -86,6 +86,8 @@ def run(
                     track.x, track.P, y[i, j], H[i, 0], R[j], S[i, j]
                 )
                 track.t_update = t
+                if model.position is not None:
+                    track.t_position = t
                 track.sensors.add(sensor)
                 if nis_log is not None:
                     nis_log.append((sensor, float(epsilon[i, j])))
@@ -104,6 +106,8 @@ def run(
             track
             for track in tracks
             if t - track.t_update <= config.delete_after_s
+            # Bearings alone cannot hold range, so a position sensor must keep refreshing the track (ADR-045).
+            and t - track.t_position <= config.sustain_after_s
             and torch.trace(track.P[:3, :3]).item() <= config.p_max
         ]
         for track in tracks:
@@ -111,7 +115,7 @@ def run(
                 track.confirmed = (
                     required <= track.sensors and sum(track.hits) >= config.confirm[0]
                 )
-            if track.confirmed:
+            if track.confirmed and track.x[2].item() >= config.report_min_z_m:
                 estimates.append((t, track.id, track.x, track.P))
     return estimates
 
