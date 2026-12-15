@@ -1,4 +1,5 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
@@ -29,22 +30,45 @@ def load_points(path: Path) -> NDArray[np.float64]:
     return points[np.isfinite(points).all(axis=1)]
 
 
+def frames(paths: Iterable[Path], fresh_only: bool) -> Iterator[NDArray[np.float64]]:
+    """Each file's points; with `fresh_only`, only rows absent from the previous file.
+
+    The radar export republishes an accumulated cloud, so repeated rows are stale returns (ADR-047).
+    """
+    row = np.dtype((np.void, 24))
+    previous = np.empty((0, 3))
+    for path in paths:
+        points = load_points(path)
+        repeated = np.isin(
+            np.ascontiguousarray(points).view(row).ravel(),
+            np.ascontiguousarray(previous).view(row).ravel(),
+        )
+        yield points[~repeated] if fresh_only else points
+        previous = points
+
+
 def point_stream(folder: Path, calib_end: float, config: DetectConfig) -> Stream:
     times, paths = timed_paths(folder.glob("*.npy"))
     static = static_voxels(
-        (load_points(path) for path, time in zip(paths, times) if time < calib_end),
+        (
+            points
+            for points, _ in takewhile(
+                lambda pair: pair[1] < calib_end,
+                zip(frames(paths, config.fresh_only), times),
+            )
+        ),
         config.voxel_m,
         config.static_frac,
     )
     clusters = [
         cluster_positions(
-            foreground(load_points(path), static, config.voxel_m),
+            foreground(points, static, config.voxel_m),
             config.cluster_radius_m,
             config.min_points,
             config.sigma_floor_m,
             config.max_std_m,
         )
-        for path in paths
+        for points in frames(paths, config.fresh_only)
     ]
     return Stream(
         times,

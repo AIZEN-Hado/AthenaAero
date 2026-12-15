@@ -134,6 +134,18 @@ Accept:
 - The Mavic3 sets, the M300 sets (design data) and the Phantom4 sets (clean test) are reported on their eval splits as they come out.
 - Ruff, Pyright and pytest pass.
 
+### M12: Joint radar calibration across recordings (after M11)
+
+Build: `align.joint_fit` estimates one radar pose shared by the Mavic3, M300 and Phantom4 calib splits, with one clock offset per recording. It alternates robust Umeyama on the pooled pairs with an offset search that holds the pose fixed. The seed is the axis-aligned mount that hits the most pooled calib frames. Each recording's calib split alone sees the drone only within 7 m, so its rotation is weakly constrained: the per-recording radar fits disagree by 26–146° while the LiDAR fits agree within 1.3°. V1 Mavic2 is extracted and scored only after the joint calibration is committed.
+
+Accept:
+- A unit test recovers a shared pose and two clock offsets among clutter.
+- Preregistered adoption rule: each leave-one-recording-out pose agrees with the all-recording pose within 5° and 0.3 m. If it does not, the joint fit is reported and not adopted.
+- If adopted, the radar sets on Mavic3, M300 and Phantom4 are re-scored on their eval splits. Their calib splits fed the fit, and their eval splits informed the diagnosis. Mavic2 is the clean test.
+- Ruff, Pyright and pytest pass.
+
+Outcome and revision (M12b): the joint fit failed its rule (leave-one-out 8.4° and 6.0°), and every clock offset ran to the ±0.5 s bound. A second preregistered attempt, a dedicated calibration flight on M300 whose two halves had to agree within 5° and 0.3 m, also failed (21.8°, 2.1 m). Every disagreement turned out to be roll about the radar boresight (axis alignment 0.89–0.99): the radar sees the drone almost only near boresight. The M300 long-range fits put the radar axes parallel to the LiDAR axes within 1.4–1.5°. M12b therefore fixes the radar rotation to the recording's LiDAR rotation (parallel mount) and fits only the radar translation and clock offset on each calib split. Preregistered adoption rule for M12b: on every calib split, the fixed-rotation fit keeps at least 90% of the free fit's inlier frames at an RMS of 0.35 m or less. Mavic2 stays the clean test.
+
 ## 2. Critical path
 
 ```

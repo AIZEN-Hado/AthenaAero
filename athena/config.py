@@ -60,6 +60,8 @@ class DetectConfig:
     persist_window_s: float = 0.0
     persist_frac: float = 1.0
     persist_cell_m: float = 1.0
+    # Off for run copies from before M12; on for the accumulated radar export (ADR-047).
+    fresh_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,8 @@ class AlignConfig:
     camera_dark: float
     camera_sky: float
     camera_inlier_deg: float
+    # Radar clock minus LiDAR clock; 0 for run copies from before M12 (ADR-047).
+    radar_latency_s: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,11 +189,15 @@ def _validate(config: Config) -> None:
             raise ConfigError(
                 f"detect.{sensor}.persist_cell_m must be finite and positive"
             )
+        if type(detect.fresh_only) is not bool:
+            raise ConfigError(f"detect.{sensor}.fresh_only must be true or false")
         if type(detect.min_points) is not int or detect.min_points < 1:
             raise ConfigError(f"detect.{sensor}.min_points must be a positive integer")
         # inf is allowed and turns the size filter off.
         if not detect.max_std_m > 0:
             raise ConfigError(f"detect.{sensor}.max_std_m must be positive")
+    if not _finite(config.align.radar_latency_s):
+        raise ConfigError("align.radar_latency_s must be finite")
     for key, value in {
         "lidar": config.offsets_s.lidar,
         "radar": config.offsets_s.radar,

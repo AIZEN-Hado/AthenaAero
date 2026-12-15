@@ -261,54 +261,67 @@ SEQUENCE = "V1/filesystem_format/Mavic3"
 LEFT_CAMERA = "calibration/fisheye/left/we_want_rgb-camchain.yaml"
 
 
-def mount_seed(stream, gt_t, gt_p, calib_end: float, centre, radius: float):
-    """Axis-aligned rotation W -> sensor whose predicted drone meets the most cluster frames (ADR-032)."""
-    import itertools
+def fit_radar(
+    stream, gt_t, gt_p, calib_end: float, lidar: dict, align
+) -> dict[str, object]:
+    """Radar parallel to the LiDAR, clock = LiDAR clock + latency; lever arm on the calib split (ADR-047)."""
+    from athena.align import fixed_rotation_fit, interpolate
 
-    from athena.align import interpolate
-
+    T = np.array(lidar["T_SB"])
+    R, centre = T[:3, :3].T, -T[:3, :3].T @ T[:3, 3]
+    delta = lidar["source"]["time_offset_s"] + align.radar_latency_s
     frame = np.repeat(np.arange(len(stream.t)), np.diff(stream.offsets))
-    keep = (stream.t[frame] >= gt_t[0]) & (stream.t[frame] < calib_end)
-    world = interpolate(gt_t, gt_p, stream.t[frame][keep]) - centre
-    candidates = [
-        np.array(axes) * signs
-        for axes in itertools.permutations(np.eye(3))
-        for signs in itertools.product((1, -1), repeat=3)
-    ]
-
-    def frames_hit(R: np.ndarray) -> int:
-        near = np.linalg.norm(stream.z[keep] - world @ R.T, axis=1) < radius
-        return len(np.unique(frame[keep][near]))
-
-    return max((R for R in candidates if np.linalg.det(R) > 0), key=frames_hit)
+    times = stream.t[frame] + delta
+    keep = (times >= gt_t[0]) & (times < calib_end)
+    source, frame, times = stream.z[keep], frame[keep], times[keep]
+    near = (
+        np.linalg.norm(source @ R.T + centre - interpolate(gt_t, gt_p, times), axis=1)
+        < align.inlier_m
+    )
+    # The clock is fixed, so the offset search spans zero width around it.
+    t, _, inliers = fixed_rotation_fit(
+        source[near], frame[near], times[near], gt_t, gt_p, R, align.inlier_m / 2, 0.0
+    )
+    residual = np.linalg.norm(
+        source[near][inliers] @ R.T + t - interpolate(gt_t, gt_p, times[near][inliers]),
+        axis=1,
+    )
+    T_SB = np.eye(4)
+    T_SB[:3, :3], T_SB[:3, 3] = R.T, -R.T @ t
+    return {
+        "T_SB": T_SB.tolist(),
+        "source": {
+            "method": "parallel to LiDAR; lever arm by fixed-rotation fit to Leica (ADR-047)",
+            "window_s": [float(gt_t[0]), calib_end],
+            "time_offset_s": delta,
+            "inlier_frames": len(inliers),
+            "candidate_frames": len(np.unique(frame[near])),
+            "rms_residual_m": float(np.sqrt(np.mean(residual**2))),
+            "median_residual_m": float(np.median(residual)),
+            "lever_arm_m": float(np.linalg.norm(t - centre)),
+        },
+    }
 
 
 def fit_extrinsic(
-    stream, gt_t: np.ndarray, gt_p: np.ndarray, calib_end: float, align, prior=None
+    stream, gt_t: np.ndarray, gt_p: np.ndarray, calib_end: float, align
 ) -> dict[str, object]:
-    """Robust SE(3) to Leica; `prior = (centre, seed)` first keeps clusters near the seeded drone."""
+    """Robust SE(3) to Leica on the calib split (ADR-021)."""
     from athena.align import interpolate, robust_umeyama, time_offset
 
     frame = np.repeat(np.arange(len(stream.t)), np.diff(stream.offsets))
     times = stream.t[frame]
     keep = (times >= gt_t[0]) & (times < calib_end)
     source, frame, times = stream.z[keep], frame[keep], times[keep]
-    if prior is not None:
-        centre, seed = prior
-        world = interpolate(gt_t, gt_p, times) - centre
-        near = np.linalg.norm(source - world @ seed.T, axis=1) < align.inlier_m
-        source, frame, times = source[near], frame[near], times[near]
-    # After pre-gating at inlier_m, a looser robust gate keeps every pair and the offset runs to its bound.
-    inlier_m = align.inlier_m if prior is None else align.inlier_m / 2
     _, _, inliers = robust_umeyama(
-        source, interpolate(gt_t, gt_p, times), frame, inlier_m
+        source, interpolate(gt_t, gt_p, times), frame, align.inlier_m
     )
     # GT time = sensor time + δ; the clock offset between the bags is fitted on the same pairs.
     delta = time_offset(
         source[inliers], times[inliers], gt_t, gt_p, align.offset_bound_s
     )
     target = interpolate(gt_t, gt_p, times + delta)
-    R, t, inliers = robust_umeyama(source, target, frame, inlier_m)
+    R, t, inliers = robust_umeyama(source, target, frame, align.inlier_m)
     residual = np.linalg.norm(source[inliers] @ R.T + t - target[inliers], axis=1)
     # The fit maps sensor points into W, and B is W (ADR-024), so T_SB is its inverse.
     T_SB = np.eye(4)
@@ -497,14 +510,8 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
         if sensor == "lidar":
             calib[sensor] = fit_extrinsic(stream, gt_t, gt_p, calib_end, config.align)
         else:
-            T = np.array(calib["lidar"]["T_SB"])
-            # The radar shares the rig with the LiDAR; its mount is searched, not assumed (ADR-032).
-            centre = -T[:3, :3].T @ T[:3, 3]
-            seed = mount_seed(
-                stream, gt_t, gt_p, calib_end, centre, config.align.inlier_m / 2
-            )
-            calib[sensor] = fit_extrinsic(
-                stream, gt_t, gt_p, calib_end, config.align, (centre, seed)
+            calib[sensor] = fit_radar(
+                stream, gt_t, gt_p, calib_end, calib["lidar"], config.align
             )
         report[sensor] = {
             "frames": len(stream.t),

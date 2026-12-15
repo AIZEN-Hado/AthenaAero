@@ -45,6 +45,7 @@ cluster_radius_m = 0.6
 min_points = 3
 sigma_floor_m = 0.15    # calib radar fit RMS 0.257 m over 3 axes (tuning log)
 max_std_m = inf         # no size filter for radar clusters
+fresh_only = true       # the radar export accumulates; keep rows new since the previous file (ADR-047)
 persist_window_s = 20.0 # s; drop detections in cells occupied in >persist_frac of this window (tuning log, ADR-046)
 persist_frac = 0.2
 persist_cell_m = 1.0
@@ -55,6 +56,7 @@ offset_bound_s = 0.5   # s, time-offset search bound (TRD §7)
 camera_dark = 0.35     # drone pixels are darker than this (0–1 grey)
 camera_sky = 0.5       # where the background is brighter than this (sky)
 camera_inlier_deg = 0.5  # bearing residual for an inlier (ADR-029)
+radar_latency_s = -0.324 # s, radar minus LiDAR clock, from the M300 calibration flight (ADR-047)
 
 [metrics]
 d_cov = 2.0

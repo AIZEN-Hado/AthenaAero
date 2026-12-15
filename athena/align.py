@@ -108,3 +108,48 @@ def time_offset(
 
     result = minimize_scalar(rms, bounds=(-bound_s, bound_s), method="bounded")
     return float(result.x)
+
+
+def fixed_rotation_fit(
+    source: Points,
+    frame: NDArray[np.int64],
+    times: Points,
+    gt_t: Points,
+    gt_p: Points,
+    R: Points,
+    inlier_m: float,
+    bound_s: float,
+) -> tuple[Points, float, NDArray[np.int64]]:
+    """`t, δ` with `R` held fixed so that `GT(times + δ) ≈ R source + t` (ADR-047).
+
+    With the rotation known, the clock offset can no longer trade against it. Each pair proposes a
+    translation; the one supported by the most pairs seeds the inliers, and the offset grid uses 10 ms steps.
+    """
+    rotated = source @ R.T
+
+    def translate(delta: float) -> tuple[Points, NDArray[np.int64], float]:
+        target = interpolate(gt_t, gt_p, times + delta)
+        proposals = target - rotated
+        support = (
+            np.linalg.norm(proposals[:, None] - proposals[None], axis=2) < inlier_m
+        ).sum(1)
+        t: Points = proposals[np.argmax(support)]
+        inliers = _frame_inliers(
+            np.linalg.norm(rotated + t - target, axis=1), frame, inlier_m
+        )
+        t = (target[inliers] - rotated[inliers]).mean(0)
+        inliers = _frame_inliers(
+            np.linalg.norm(rotated + t - target, axis=1), frame, inlier_m
+        )
+        residual: Points = np.linalg.norm(
+            rotated[inliers] + t - target[inliers], axis=1
+        )
+        rms = float(np.sqrt(np.mean(residual**2)))
+        return t, inliers, rms
+
+    fits = [
+        (delta, *translate(delta))
+        for delta in np.arange(-bound_s, bound_s + 1e-9, 0.01)
+    ]
+    delta, t, inliers, _ = max(fits, key=lambda fit: (len(fit[2]), -fit[3]))
+    return t, float(delta), inliers

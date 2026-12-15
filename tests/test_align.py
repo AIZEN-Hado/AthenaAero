@@ -4,6 +4,7 @@ from hypothesis import strategies as st
 from scipy.spatial.transform import Rotation
 
 from athena.align import (
+    fixed_rotation_fit,
     interpolate,
     robust_rotation,
     robust_umeyama,
@@ -71,3 +72,24 @@ def test_robust_rotation_recovers_bearings_among_clutter() -> None:
 
     assert np.array_equal(np.sort(inliers), np.arange(40))
     np.testing.assert_allclose(R_fit, R, atol=2e-3)
+
+
+def test_fixed_rotation_fit_recovers_translation_and_offset_among_clutter() -> None:
+    rng = np.random.default_rng(7)
+    R = Rotation.random(random_state=rng).as_matrix()
+    t = np.array([0.5, -1.0, 0.3])
+    gt_t = np.arange(0, 40, 0.2)
+    gt_p = np.c_[9 * np.cos(gt_t / 6), 7 * np.sin(gt_t / 4), 4 + np.sin(gt_t / 3)]
+    times = np.arange(3, 37, 0.1)
+    truth = interpolate(gt_t, gt_p, times + 0.12)
+    observed = (truth - t) @ R + rng.normal(scale=0.03, size=truth.shape)
+    clutter = rng.uniform(-10, 10, truth.shape)
+    frame = np.r_[np.arange(len(times)), np.arange(len(times))]
+
+    t_fit, delta, inliers = fixed_rotation_fit(
+        np.r_[observed, clutter], frame, np.r_[times, times], gt_t, gt_p, R, 0.5, 0.5
+    )
+
+    np.testing.assert_allclose(t_fit, t, atol=0.02)
+    assert abs(delta - 0.12) <= 0.01
+    assert len(inliers) > 0.95 * len(times)
