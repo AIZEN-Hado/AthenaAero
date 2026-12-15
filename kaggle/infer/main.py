@@ -234,24 +234,15 @@ def main() -> None:
                 "-m",
                 "pip",
                 "install",
+                "--extra-index-url",
+                "https://pypi.nvidia.com",
                 "rfdetr",
-                # Same resolver run, so torchvision is built for the torch rfdetr installs.
+                # One resolver run: modelopt upgrades torch, so torchvision must be chosen with it.
                 "torchvision",
+                "nvidia-modelopt[onnx]",
                 "huggingface_hub",
                 "onnxruntime",
                 "tensorrt-cu13",
-            ],
-            check=True,
-        )
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "--extra-index-url",
-                "https://pypi.nvidia.com",
-                "nvidia-modelopt[onnx]",
             ],
             check=True,
         )
