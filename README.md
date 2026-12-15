@@ -14,37 +14,42 @@ Leica GT ───────────────────────�
 
 - **One measurement contract for every sensor.** Each sensor model is a few lines of torch, and the EKF Jacobians come from autodiff, checked against finite differences.
 - **Asynchronous fusion.** Every scan is filtered at its own timestamp. Sensor clock offsets are estimated, not assumed.
-- **Honest evaluation.** Alignment, offsets and tuning are fitted on the first 30% of each sequence. Every metric is reported on the remaining 70%.
-- **Real-time budget.** p99 ≤ 10 ms per scan on 2 vCPU. Detector latency is measured with TensorRT FP16.
+- **Honest evaluation.** Alignment, offsets and tuning use the first 30% of the sequence. Tracking accuracy is reported on the remaining 70%.
+- **Real-time budget.** Tracker runs are measured against a 10 ms p99 per-scan budget on two CPU cores. Detector latency is measured with TensorRT FP16.
 
 ## Results
 
-Mavic3 eval split (the last 70%). The radar-only row comes from `runs/20261214T214807Z-bench-local-radar/metrics.json`. The other completed rows come from `runs/20261214T213432Z-runpod-m7/results.json`. Calibration, clock offsets, tuning and detector training used the first 30% only.
+Mavic3 eval split (the last 70%). All six rows use the same LiDAR-derived alignment and the streams from the RunPod rerun at commit `e71e6ea`. Calibration, clock offsets, tuning and detector training used the first 30% only. The results and individual run paths are in `runs/20261214T221648Z-runpod-m8/ablation.json`.
 
-| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES | Tracker p99 (ms) |
-|---|---|---|---|---|---|---|
-| LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.1 | 2.1 |
-| Radar | 0.977 | 0.279 | 4 | 3.0 | 32.1 | 1.5 |
-| LiDAR + radar | 0.656 | 0.718 | 9 | 12.6 | 12.8 | 2.0 |
-| LiDAR + camera | 0.410 | 0.524 | 1 | 10.1 | 9.4 | 5.8 |
-| LiDAR + radar + camera | 0.638 | 0.801 | 13 | 12.6 | 15.1 | 6.4 |
-| Radar + camera | pending | pending | pending | pending | pending | pending |
+| Sensors | 3D RMSE (m) | Coverage @2 m | ID switches | False tracks/min | NEES |
+|---|---:|---:|---:|---:|---:|
+| LiDAR | 0.275 | 0.431 | 2 | 10.1 | 1.1 |
+| Radar | 0.977 | 0.279 | 4 | 3.0 | 32.1 |
+| LiDAR + radar | 0.656 | 0.718 | 9 | 12.6 | 12.8 |
+| LiDAR + camera | 0.729 | 0.562 | 1 | 10.1 | 12.1 |
+| Radar + camera | 0.941 | 0.279 | 15 | 2.5 | 25.6 |
+| LiDAR + radar + camera | 0.761 | 0.839 | 11 | 12.6 | 16.6 |
 
-**What the table shows:**
-- **Each sensor added more coverage.** LiDAR sees the drone in about half the eval frames. Radar fills its gaps (coverage 0.43 → 0.72), and all three sensors reach 0.80.
-- **The camera is the most accurate addition.** It raises coverage, cuts ID switches to 1, and keeps p99 under the 10 ms budget.
-- **Radar trades accuracy for coverage.** Its rotation is known only to ±4.3° (95% bootstrap). It was fitted at near range (≤ 7 m) and is used at about 18 m in the eval split, which amounts to about 1.35 m of error and explains the higher RMSE, ID switches and NEES (ADR-032). Calibrating the radar at longer range is the clear next step.
-- **Runs with LiDAR produce about 10–13 false tracks per minute.** `tracker.confirm_with` can require camera evidence before confirmation. Its Mavic3 calibration-split comparison is pending.
+- **Three-sensor fusion covers the most scans.** Coverage reaches 83.9%, compared with 43.1% for LiDAR alone. LiDAR alone has the lowest matched position error at 0.275 m RMSE.
+- **The camera's effect depends on the other sensors.** Adding it to LiDAR raises coverage from 43.1% to 56.2% and lowers ID switches from two to one. Adding it to radar leaves coverage at 27.9% and raises ID switches from four to 15.
+- **Radar calibration is limited by range.** The 95% bootstrap rotation bound is 4.3°. The fit uses observations within 7 m and the median eval range is about 18 m (ADR-032).
 
-### Tracker benchmark on two local CPU cores
+The calibration-only camera confirmation gate reduced false tracks from 3.54 per minute to zero, with coverage dropping from 68.1% to 64.5% and RMSE rising from 0.198 m to 0.661 m. The preselected rule required preserving baseline coverage, so the held-out ablation leaves the gate off. See `runs/20261214T221648Z-runpod-m8/gate_calibration.json` and ADR-035.
 
-The `bench-local-*` runs pin two distinct i7-1255U cores and use two PyTorch threads. Each run meets the tracker budgets of p99 ≤ 10 ms, ≥ 5× real time and peak RSS < 1 GB. A separate Codespace measurement is pending.
+### Tracker benchmark on two RunPod CPU cores
 
-| Sensors | p99 (ms) | Real-time factor | Peak RSS (MiB) | Run under `runs/` |
-|---|---:|---:|---:|---|
-| LiDAR | 2.03 | 111.4× | 381.5 | `20261214T214800Z-bench-local-lidar` |
-| Radar | 1.51 | 80.0× | 381.3 | `20261214T214807Z-bench-local-radar` |
-| LiDAR + radar | 1.95 | 51.9× | 400.6 | `20261214T214815Z-bench-local-lidar-radar` |
+The six runs pin two distinct Intel Xeon Gold 6133 cores and use two PyTorch threads. The reports are in `runs/20261214T221648Z-runpod-m8/summary/tracker/`.
+
+| Sensors | p99 (ms) | Real-time factor | Peak RSS (MiB) |
+|---|---:|---:|---:|
+| LiDAR | 4.29 | 51.36× | 676.5 |
+| Radar | 4.43 | 32.18× | 675.6 |
+| LiDAR + radar | 5.91 | 19.33× | 694.4 |
+| LiDAR + camera | 14.32 | 3.61× | 708.6 |
+| Radar + camera | 12.42 | 4.08× | 702.9 |
+| LiDAR + radar + camera | 14.30 | 3.15× | 739.4 |
+
+The camera combinations miss the 10 ms p99 and 5× real-time targets on this host. The LiDAR and radar combinations meet both targets, and all six runs stay below 1 GB peak RSS. The two-vCPU Codespace benchmark is pending.
 
 ### Calibration (calib split; LiDAR and camera agree to the last digit locally, on Kaggle and on RunPod; radar locally and on RunPod)
 
@@ -56,10 +61,12 @@ The `bench-local-*` runs pin two distinct i7-1255U cores and use two PyTorch thr
 
 ### Camera detector (RF-DETR Nano, 768 px)
 
-- **Training:** 865 labelled calib frames. Labels are Leica GT projected through the fitted camera (ADR-030). The validation recall is 0.92 on far, small drones (median 15 px).
-- **TensorRT 11.5 FP16 (NVIDIA RTX A4000):** p50 5.14 ms, about 195 FPS (target ≥ 30). An RTX A4000 on RunPod stands in for the planned T4.
-- **ONNX Runtime CPU, 2 threads:** p50 1021 ms. At 768 px the detector needs a GPU; the tracker does not.
-- **Camera stream:** 4202 detections in 4195 of 5091 frames.
+The detector reports are in `runs/20261214T221648Z-runpod-m8/summary/`.
+
+- **Training.** The calib split has 865 labelled frames. Labels are Leica GT projected through the fitted camera (ADR-030). The final detector matches 42 of 50 held-back calibration labels at the configured score threshold (84% recall).
+- **TensorRT 11.5 FP16 on the NVIDIA RTX A4000.** p50 is 5.66 ms, about 177 FPS against a 30 FPS target. ModelOpt converted 1,380 of 1,422 nodes to FP16. The Kaggle T4 benchmark is pending.
+- **ONNX Runtime on two pinned Xeon cores.** p50 is 1,266 ms.
+- **Camera stream.** 4,170 detections in 4,170 of 5,091 frames.
 
 ### Time sync: LiDAR clock offset injection
 
@@ -77,7 +84,7 @@ With one sensor, a clock shift moves every estimate's timestamp by exactly δ, s
 
 ## Reproduce
 
-Everything runs in the cloud (GitHub Actions → Kaggle, plus a Codespace). See `docs/RUNBOOK.md`.
+GitHub Actions dispatches the Kaggle jobs. Retrieve the private measurement streams, including `camera.npz` from the inference output, before running the tracker and replay locally. See `docs/RUNBOOK.md`.
 
 ```bash
 gh workflow run kaggle.yml -f job=extract      # dataset → measurement streams

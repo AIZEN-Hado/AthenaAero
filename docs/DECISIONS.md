@@ -136,6 +136,14 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 - *Why:* The portfolio replay can be regenerated headlessly from the confirmed estimates already under `runs/`. The Rerun recording keeps the sample times, and the GIF shows the accumulated track histories on a compressed timeline.
 - *Cost:* The GIF shows the Matplotlib view. OQ-10 tracks the viewer-capture requirement.
 
+**ADR-035: Keep camera confirmation off by default on Mavic3.**
+- *Why:* the calibration-only comparison required fewer false tracks per minute while preserving baseline coverage. Requiring a camera update reduced false tracks from 3.54 per minute to zero, reduced coverage from 0.681 to 0.645, and raised RMSE from 0.198 m to 0.661 m. Evidence is in `runs/20261214T221648Z-runpod-m8/gate_calibration.json`.
+- *Cost:* the held-out ablation keeps the ungated tracker. The optional gate remains available for experiments that accept reduced coverage.
+
+**ADR-036: Run the approved M8 rerun on one Secure Cloud RTX A4000 pod.**
+- *Why:* the owner approved a temporary RunPod rerun of the GPU detector and two-core CPU benchmarks with a $0.75 compute cap. The run used commit `e71e6ea` and the image's matched PyTorch 2.8 and torchvision 0.23 builds, with ModelOpt 0.48.0. The run directory records the exact installed packages, constraints and billing.
+- *Cost:* the pod was terminated after the camera stream and reports were copied back. RunPod billed $0.7395 for compute and $0.0243 for disk. The Codespace and Kaggle T4 checks in OQ-11 remain pending.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

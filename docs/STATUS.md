@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-15
-**Milestone:** M7 detector and camera stream were run on RunPod. M8 has five ablation rows, local two-core tracker benchmarks and a LiDAR + radar replay. The radar + camera row, the camera gate comparison and the RunPod rerun are pending.
+**Milestone:** M8 RunPod benchmarks, the calibration-only camera gate comparison, and the full Mavic3 held-out ablation are recorded. The camera-fused tracker combinations exceed the two-core latency budget on the measured RunPod host.
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -42,17 +42,20 @@
 - [CI for Claude's handoff commit](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49399576667) passed. Local pytest after the handoff reported `36 passed, 1 warning`, including the real-data stream test for the available sensors.
 - `athena bench` records two-CPU affinity and two PyTorch threads (ADR-033). LiDAR, radar and LiDAR + radar runs on distinct local i7-1255U cores meet TRD §9. Their p99 latency is 2.03, 1.51 and 1.95 ms respectively. The radar-only eval row reports RMSE 0.977 m, coverage 0.279 and 4 ID switches. The README lists the three run directories and their resource measurements.
 - `athena replay` exports `replay.rrd` and `replay.gif` from the saved estimates (ADR-034). The LiDAR + radar artifacts are in `runs/20261214T214815Z-bench-local-lidar-radar/`. `rerun rrd verify` passed.
+- The owner approved one RunPod rerun (ADR-036). The extracted LiDAR and radar arrays and Leica ground truth match the local streams exactly. The calibration matrices agree within 2e-15 and the clock offsets within 3e-14 s. The private camera stream passed schema and checksum verification before pod `7rz0g4gdqujtg8` was terminated. RunPod billed $0.7395 for GPU compute and $0.0243 for disk.
+- The rerun trained on the calib split and recovered 42 of 50 validation labels at the configured threshold. TensorRT 11.5 FP16 measured 5.66 ms p50 (177 FPS) on the RTX A4000. ONNX Runtime measured 1,266 ms p50 on two pinned Xeon Gold 6133 cores. All six tracker runs stayed under 1 GB RSS. The three camera combinations measured 12.42–14.32 ms p99 and 3.15–4.08× real time. See `runs/20261214T221648Z-runpod-m8/summary/`.
+- The camera gate reduced calib-split false tracks from 3.54 per minute to zero, reduced coverage from 0.681 to 0.645, and raised RMSE from 0.198 m to 0.661 m. It stays off for the held-out ablation (ADR-035).
+- All six Mavic3 sensor combinations were scored on the eval split using the same LiDAR-derived alignment. Radar + camera reports 0.941 m RMSE, 0.279 coverage, 15 ID switches and 2.5 false tracks per minute. All three sensors reach 0.839 coverage at 0.761 m RMSE. The full table and run paths are in `runs/20261214T221648Z-runpod-m8/ablation.json`. The full-fusion replay is in that run's `eval/runs/20261215T063508Z-lidar-radar-camera/` directory.
+- Local Ruff formatting and lint passed. Strict Pyright reported zero errors, and pytest reported `36 passed, 1 warning` with `camera.npz` installed. Rerun verified the full-fusion recording.
 
 ## Next
 
-- Await explicit approval for the second RunPod pod. Rerun extract, train and infer, measure the two-CPU tracker and detector, and transfer `camera.npz` with the calibration and benchmark reports before terminating the pod.
-- With the camera stream available, compare the confirmation gate settings on the calib split, evaluate the radar + camera row and generate the three-sensor replay.
 - Calibrate the radar at longer range; its 4.3° rotation uncertainty costs about 1.35 m at the eval range of about 18 m.
 - Benchmark on a 2-vCPU Codespace and a T4, pending OQ-11.
 
 ## Results so far
 
-**M7 and the ablation on RunPod** (`runs/20261214T213432Z-runpod-m7/results.json`): an RTX A4000 secure pod at $0.25/h, about 2.35 h, spending **$0.60 of the owner's $3 project budget**, then terminated. The pod reproduced the extract digit for digit. Training needed four fixes: the `rfdetr[train,loggers,onnx]` extras, `torchvision` resolved together with `rfdetr`, a 768 px resolution (calib-valid drones have a median width of 15 px), and a forced reinstall of `athena`. Results: calib-valid recall 0.92; TensorRT 11.5 FP16 p50 5.14 ms (about 195 FPS); ONNX Runtime CPU on 2 threads p50 1021 ms; camera detections 4202 in 4195 of 5091 frames. Eval-split ablation: LiDAR RMSE 0.275 m with coverage 0.431; + radar 0.656 m and 0.718; + camera 0.410 m and 0.524 with 1 ID switch; all three 0.638 m and 0.801. The README has the full table.
+**First RunPod detector and partial ablation** (`runs/20261214T213432Z-runpod-m7/results.json`): an RTX A4000 secure pod at $0.25/h, about 2.35 h, spending **$0.60 of the owner's $3 project budget**, then terminated. The pod reproduced the extract digit for digit. Training needed four fixes: the `rfdetr[train,loggers,onnx]` extras, `torchvision` resolved together with `rfdetr`, a 768 px resolution (calib-valid drones have a median width of 15 px), and a forced reinstall of `athena`. Results: calib-valid recall 0.92; TensorRT 11.5 FP16 p50 5.14 ms (about 195 FPS); ONNX Runtime CPU on 2 threads p50 1021 ms; camera detections 4202 in 4195 of 5091 frames. Eval-split ablation: LiDAR RMSE 0.275 m with coverage 0.431; + radar 0.656 m and 0.718; + camera 0.410 m and 0.524 with 1 ID switch; all three 0.638 m and 0.801.
 
 The [successful probe](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49121056615) verified `KAGGLE_API_TOKEN`, Python 3.13.16, two Tesla T4 GPUs, driver CUDA support through 13.0, and 20,940,558,336 free bytes. TensorRT 11.5.0.63 installed and imported. The run reports are in `runs/20261213T142332Z-kaggle-probe/`.
 
