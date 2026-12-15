@@ -260,6 +260,10 @@ def main() -> None:
             Path("/kaggle/input").rglob("model/checkpoint_best_total.pth")
         ).parent
         onnx = min(model_dir.glob("*.onnx"))
+        # The train report travels with inference, so a failed report download loses nothing.
+        (summary / "train_metrics.json").write_bytes(
+            (model_dir.parent / "summary" / "train_metrics.json").read_bytes()
+        )
         bench = {
             "model": onnx.name,
             "tensorrt_fp16": tensorrt_fp16(onnx, working),

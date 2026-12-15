@@ -108,7 +108,7 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
-        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(env|run)\.json$'
+        run: for attempt in 1 2 3; do kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(env|run)\.json$' && break; [ "$attempt" = 3 ] && exit 1; sleep 60; done
       - name: Verify probe report
         if: ${{ inputs.job == 'probe' }}
         run: |
@@ -120,7 +120,7 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
-        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(inventory|extract|run)\.json$'
+        run: for attempt in 1 2 3; do kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(inventory|extract|run)\.json$' && break; [ "$attempt" = 3 ] && exit 1; sleep 60; done
       - name: Verify discovery report
         if: ${{ inputs.job == 'extract' }}
         run: |
@@ -132,7 +132,7 @@ jobs:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
         run: |
-          kaggle kernels output "$KERNEL" -p data/ --file-pattern '^streams/'
+          for attempt in 1 2 3; do kaggle kernels output "$KERNEL" -p data/ --file-pattern '^streams/' && break; [ "$attempt" = 3 ] && exit 1; sleep 60; done
           bytes=$(du -sb data/streams | cut -f1)
           echo "Streams output: $bytes bytes" | tee -a out/bridge.log
           (( bytes < 200 * 1000 * 1000 ))
@@ -151,7 +151,7 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
-        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(train_metrics|run)\.json$'
+        run: for attempt in 1 2 3; do kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(train_metrics|run)\.json$' && break; [ "$attempt" = 3 ] && exit 1; sleep 60; done
       - name: Verify training report
         if: ${{ inputs.job == 'train' }}
         run: |
@@ -172,7 +172,7 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KERNEL: ${{ steps.push.outputs.kernel }}
-        run: kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(bench|camera|run)\.json$'
+        run: for attempt in 1 2 3; do kaggle kernels output "$KERNEL" -p out/ --file-pattern '^summary/(bench|camera|train_metrics|run)\.json$' && break; [ "$attempt" = 3 ] && exit 1; sleep 60; done
       - name: Verify inference report
         if: ${{ inputs.job == 'infer' }}
         run: |
@@ -186,6 +186,7 @@ jobs:
           path: |
             out/summary/bench.json
             out/summary/camera.json
+            out/summary/train_metrics.json
             out/summary/run.json
             out/bridge.log
           retention-days: 7
