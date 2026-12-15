@@ -96,3 +96,5 @@ TRD §6 defines it. In short:
 ## M300 long-range radar evidence (OQ-12)
 
 The Leica GT bags give drone range from the rig as a median with p90: Mavic3 14.1 / 21.2 m, Avata 12.7 / 18.7 m, M300 12.3 / 21.7 m, Mavic2 13.3 / 21.1 m, Pham4 11.6 / 19.0 m. With the Mavic3 radar extrinsic and −311 ms offset applied to 2,807 M300 radar frames (the download may be about 5% short), the share of frames with a point within 1 m of the projected drone was 237/357 at 0–7 m, 281/929 at 7–12 m, 1/511 at 12–18 m and 453/1010 at 18–27 m. A 23 s shifted-GT null gave 0, 0, 0 and 45/1013. The radar sees the larger M300 at long range, and the near-range hit rate indicates the Mavic3 calibration transfers to M300.
+
+A radar refit on M300 (558/764 inlier frames, RMS 0.259 m, δ −162 ms) disagrees with the Mavic3 radar fit by 25.8° and 0.37 m. With the M300 geometry, Mavic3 eval LiDAR + radar improved only slightly (RMSE 0.648 against 0.656 m; NEES 9.0 against 12.8). Whether the rig was remounted between V1 flights is unknown.
