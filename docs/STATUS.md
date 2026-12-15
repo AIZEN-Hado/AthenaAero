@@ -6,9 +6,10 @@
 
 ## Done
 
+- The showcase moved to the `athenaaero` worker at https://athenaaero.fizzmoth.dev (2026-12-15). All four files matched the local copy byte for byte, and the old `athenaaero-flight-study` worker was deleted; its `workers.dev` URL now returns 404.
 - The public showcase now replays the Mavic3 held-out recording in three projections. Its 476 display bins derive from the fused estimator, calibrated scan clocks and Leica reference. The derived recording is saved beside the original estimates as `field-study.json`.
 
-- Published the seed-3 synthetic flight replay and two animated README previews. Recorded evidence is in `runs/showcase-sim-seed3/simulation.json`. [Interactive flight study](https://athenaaero-flight-study.zoe199878.workers.dev)
+- Published the seed-3 synthetic flight replay and two animated README previews. Recorded evidence is in `runs/showcase-sim-seed3/simulation.json`. [Interactive flight study](https://athenaaero.fizzmoth.dev)
 
 - Agent guide (`AGENTS.md`, `CLAUDE.md`), PRD, TRD, architecture, data notes, plan, runbook, decisions.
 - Python 3.11 package and locked dependencies, TRD §11 defaults, push CI, devcontainer and package import smoke test.

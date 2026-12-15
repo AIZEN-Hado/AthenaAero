@@ -2,9 +2,9 @@
 
 **Asynchronous 3D tracking with LiDAR, mmWave radar, and a fisheye camera.** AthenaAero updates a drone’s estimated position whenever a sensor delivers a measurement. The project includes a reproducible flight simulator and a separate evaluation on the MMAUD Mavic3 recording against Leica ground truth.
 
-[**Open the interactive flight study ↗**](https://athenaaero-flight-study.zoe199878.workers.dev) · [Mavic3 results](#results) · [Reproduce the project](#reproduce)
+[**Open the interactive flight study ↗**](https://athenaaero.fizzmoth.dev) · [Mavic3 results](#results) · [Reproduce the project](#reproduce)
 
-[![Recorded Mavic3 flight reconstructed in 3D. The orange fused track traces the dotted indigo Leica reference, with breaks at missing matches and ID changes.](docs/showcase/flight.gif)](https://athenaaero-flight-study.zoe199878.workers.dev)
+[![Recorded Mavic3 flight reconstructed in 3D. The orange fused track traces the dotted indigo Leica reference, with breaks at missing matches and ID changes.](docs/showcase/flight.gif)](https://athenaaero.fizzmoth.dev)
 
 ### Inside the Mavic3 recording
 
@@ -130,6 +130,8 @@ Run ONNX Runtime on timestamped PNGs with `uv run athena vision --seq mavic3 mod
 - `docs/ARCHITECTURE.md`: system design
 - `docs/DATA.md`: what is known about the dataset
 - `docs/DECISIONS.md`: why each design choice was made
+- `docs/PLAN.md`: milestones and acceptance criteria
+- `docs/RUNBOOK.md`: running the Kaggle jobs through GitHub Actions
 
 ## Civilian warning audit
 
@@ -153,7 +155,7 @@ The command saves the input and `alert_metrics.json` under `runs/`. Each window 
 
 ## Data and licence
 
-The code is MIT. MMAUD is © its authors under **CC BY-NC-SA 4.0**. It isn't redistributed here.
+The code is MIT. MMAUD is © its authors under **CC BY-NC-SA 4.0**. The raw dataset and extracted streams aren't redistributed here. The derived showcase samples (`showcase/assets/field-study.json`) and the animations in `docs/showcase/` are shared under CC BY-NC-SA 4.0, not MIT.
 
 If you use the dataset, cite: Yuan et al., *MMAUD: A Comprehensive Multi-Modal Anti-UAV Dataset for Modern Miniature Drone Threats*, ICRA 2024.
 

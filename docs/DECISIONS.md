@@ -142,7 +142,7 @@ Format: `ADR-NNN: title`, followed by the decision, why, and what it costs. Add 
 
 **ADR-036: Run the approved M8 rerun on one Secure Cloud RTX A4000 pod.**
 - *Why:* the owner approved a temporary RunPod rerun of the GPU detector and two-core CPU benchmarks with a $0.75 compute cap. The run used commit `e71e6ea` and the image's matched PyTorch 2.8 and torchvision 0.23 builds, with ModelOpt 0.48.0. The run directory records the exact installed packages, constraints and billing.
-- *Cost:* the pod was terminated after the camera stream and reports were copied back. RunPod billed $0.7395 for compute and $0.0243 for disk. The Codespace and Kaggle T4 checks in OQ-11 remain pending.
+- *Cost:* the pod was terminated after the camera stream and reports were copied back. RunPod billed $0.7395 for compute and $0.0243 for disk. The Codespace and Kaggle T4 checks in OQ-11 were later settled by ADR-041.
 
 **ADR-037: Use reverse-mode autodiff in the EKF innovation (amends ADR-003).**
 - *Why:* the measurement has fewer dimensions than the six-state input. The baseline cProfile run attributed 52.2 of 64.4 tracker seconds to the innovation. Batched `jacrev` computes the Jacobian and returns the predicted measurement as an auxiliary value from the same evaluation. On two pinned local cores, p99 fell from 12.04 ms to 6.15 ms and throughput rose from 4.39× to 8.03× real time. Evidence: `runs/20261215T064244Z-cpu-baseline/` and `runs/20261215T064451Z-cpu-jacrev/`.
