@@ -59,12 +59,13 @@
 
 ## Next
 
-- **A RunPod pod is running and billing:** `m20bp69c8pokpt` (`athena-camera-bench`, RTX A4000, $0.25/h, created 2026-12-15T11:44Z). `/root/all.sh` runs extract → train → infer → `athena bench` on the camera sets, pinned to two CPUs. Read `/root/all.log` (it ends with `STAGE done`) and `/root/out/`, record the results, then **terminate the pod**.
 
 - Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
 - The two-vCPU Codespace benchmark requires the `codespace` permission on the GitHub session (OQ-11).
 
 ## Results so far
+
+**RunPod camera benchmark (2026-12-15).** The pod retrained, re-inferred and benchmarked on an RTX A4000 host with a Xeon Gold 6133, then was terminated. Every camera set now meets the 10 ms p99 and 5× targets on two pinned CPUs (9.22, 7.31 and 9.41 ms). Peak RSS was 1.01–1.04 GB on that GPU host. TensorRT FP16 p50 was 5.56 ms. The infer kernel now resolves modelopt, rfdetr and torchvision in one pip run. RunPod spend is $2.19 of $3 (`runs/20261215T141000Z-runpod-camera-bench/`).
 
 **RunPod CPU benchmark (2026-12-15).** A 16-vCPU `cpu3g` pod (AMD EPYC 9654) used an `HF_TOKEN` RunPod secret. The extract reproduced every calibration exactly. `athena bench` on two pinned CPUs gave p99 of 1.47 ms (LiDAR), 1.10 ms (radar) and 1.45 ms (LiDAR + radar), with metrics identical to earlier runs (`runs/20261215T111550Z-runpod-cpu-bench/`). Camera sets were not rerun because the camera stream was too large to pass through exec. RunPod spend is $1.55 of the $3 budget.
 
