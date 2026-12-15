@@ -70,7 +70,7 @@
 
 ## Next
 
-- Mavic2 clean test for M12: extract with `runs/20261215T213047Z-mavic2-extract/extract.py` once the download completes, score LiDAR, radar and LiDAR + radar once, and record the result.
+- Mavic2 clean test for M12 (download stopped by the owner at 1,380 of 3,476 radar files, so the data is incomplete): resume it with `snapshot_download` for `V1/filesystem_format/Mavic2/*`, then extract with `runs/20261215T213047Z-mavic2-extract/extract.py`, score LiDAR, radar and LiDAR + radar once, and record the result.
 - Mavic3 radar false tracks rose to 18.7 per minute with fresh points. Find a calib-split cue for the transient radar clutter.
 - M300's intermittent LiDAR clutter needs a cue other than persistence, tuned on calib splits and checked on a further recording (Mavic2 or Avata).
 - M9 next: fix an early-notice tolerance in advance and test it on a second recording (ADR-044).

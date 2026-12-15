@@ -91,3 +91,24 @@ AthenaAero is an open, reproducible sensor-fusion tracker built on the MMAUD dat
 | No 2D labels for the detector | Official 2D set if reachable, otherwise auto-labels from LiDAR tracks projected into the camera (calib split only) |
 | Kaggle quota or auth problems | `probe` job checks auth and GPU first. Fallback auth documented in RUNBOOK |
 | A day is too short | Cut lines in PLAN §3. The minimum demo is LiDAR + radar fusion with alignment and metrics |
+
+## 10. Beyond the build: where a large model could help (unbuilt)
+
+This section is a proposal. None of it is implemented or measured, and no number here comes from a run. It assumes no hardware limit, and asks where a large language or multimodal model would improve this system, and where it would not.
+
+**Where it would help**
+
+1. **A stronger camera detector.** Far drones are about 15 px wide, and the shipped RF-DETR Nano runs at 768 px so that it fits the latency budget. Without that limit, a large vision foundation model at full 1280 px resolution, or an ensemble, would detect smaller and fainter drones. It could also label frames directly, replacing the Leica-projected auto-labels (ADR-030).
+2. **Rejecting clutter by meaning.** The main open problem is false tracks from people and moving vegetation (M300: 60 per minute). A vision-language model looking at a camera crop around each track could classify it as drone, bird, person or vegetation, a cue that no geometric filter has. The tracker would stay in charge, and the model would only veto or confirm tracks.
+3. **An operator layer.** A language model could turn `monitor.json` into incident reports, answer questions such as "which tracks entered the zone after minute two", and explain why a notice fired. It would have to be grounded in the exported data, quote its numbers, and never decide alerts itself.
+4. **Learned association at scale.** A transformer tracker could replace gating and assignment, learning how to separate clutter from targets. That needs far more labelled flights than MMAUD V1 offers, which is why the classical filter is the right choice today.
+5. **Synthetic data.** Generative models and a sensor simulator could produce many clutter scenarios, to stress-test thresholds that were tuned on three recordings.
+
+**Where it would not help**
+
+- **The real-time core.** The filter must finish in 10 ms per scan, and a language model in that loop cannot. A model belongs on a slow path, outside the per-scan loop.
+- **Calibration and time sync.** The radar roll problem was an observability problem: the data did not constrain it. A bigger model cannot recover information that the sensor never measured, and it would risk a confident wrong answer.
+- **Uncertainty and evaluation.** The EKF's covariance is checked by NEES, and the held-out discipline is what makes results trustworthy. A learned component would have to pass the same tests, and would be harder to certify.
+
+**Risks to manage:** hallucinated alerts, loss of calibrated uncertainty, higher latency, and dependence on large labelled data. The sensible design keeps the classical tracker and adds a model as a checker on the slow path.
+

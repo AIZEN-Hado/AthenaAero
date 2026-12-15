@@ -37,6 +37,24 @@ A notice fires when a 12 m cylinder about the rig turns from clear to occupied b
 
 The audit counts a notice only inside an incursion. Each incursion's nearest notice came before Leica showed the drone entering, by 0.14 s, 4.62 s and 0.04 s. The fused estimate (0.76 m RMSE) crosses the zone line first. The per-track rule's 3 of 3 came from repeat notices that happened to fall inside the episodes. The next step is a tolerance for early notices, fixed in advance and tested on a second recording. Source: `monitor.json` in the fused run directory listed under Results.
 
+## Why this exists
+
+**The problem.** A small drone near a site looks different to every sensor. Radar sees it at range but is noisy and cluttered, LiDAR is precise but sparse at distance, and a camera gives an exact bearing with no range. The sensors also run on different clocks, at different rates and in different frames. An operator needs one trustworthy track per aircraft, with a position, a velocity, an honest uncertainty and a stable ID. Counter-UAS perception teams build exactly this, but there are few public, end-to-end examples that run on real recordings and are scored against real ground truth.
+
+**What this project solves.** It fuses LiDAR, radar and camera measurements into one 3D track per drone, updating whenever any sensor reports. It scores the result against Leica survey-grade ground truth on held-out data, runs inside a 10 ms per-scan budget on two CPU cores, and ships the evidence: tests, recorded runs, decision records and a live replay.
+
+**Why the engineering mattered.** Building it exposed problems that tuning alone could not fix, and the repository records each one:
+
+- **Stale radar.** The radar export republishes an accumulated cloud, so 95–99% of every frame repeated the last one. The tracker treated stale returns as fresh measurements. Keeping only new points, plus a parallel-mount calibration, took Phantom4 radar NEES from 307 to 4.1 (ADR-047).
+- **An unobservable roll.** The radar sees the drone mostly near boresight, so per-recording calibrations disagreed by up to 150°. Two preregistered alternatives failed before the cause was found.
+- **Clutter.** Ground-level and persistent clutter caused false tracks. A height gate and a persistence filter, both chosen on calibration data only, cut Mavic3 LiDAR false tracks from 10.1 to 1.0 per minute (ADR-045, ADR-046).
+- **Generalisation.** One recording proves little. The LiDAR tracker, with settings frozen first, scored 0.38 m RMSE and no false tracks on the unseen Phantom4 flight. The same settings failed on M300's clutter, and that failure is published too.
+- **Honest scoring.** The monitor's strict alert audit scored 0 of 3 incursions, because the fused estimate crosses the zone line before Leica does. The page reports that, instead of loosening the scoring afterwards (ADR-044).
+
+**Why that need was real.** A tracker is only worth trusting if you know when it fails. Here every number comes from a recorded run, tuning never touches the evaluation split, and open problems are named in the docs, not hidden.
+
+The speculative follow-up, where a large language or multimodal model could help if hardware were unlimited, is in [`docs/PRD.md` §10](docs/PRD.md#10-beyond-the-build-where-a-large-model-could-help-unbuilt).
+
 ## Highlights
 
 - **One measurement contract for every sensor.** Each sensor model is a few lines of torch, and the EKF Jacobians come from autodiff, checked against finite differences.
@@ -223,7 +241,7 @@ Run ONNX Runtime on timestamped PNGs with `uv run athena vision --seq mavic3 mod
 
 ## Docs
 
-- `docs/PRD.md`: the problem, the goals and the scope
+- `docs/PRD.md`: the problem, the goals, the scope and an unbuilt LLM proposal (§10)
 - `docs/TRD.md`: the math, the contracts, the metrics, the budgets
 - `docs/ARCHITECTURE.md`: system design
 - `docs/DATA.md`: what is known about the dataset
