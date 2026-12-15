@@ -2,7 +2,7 @@ from typing import cast
 
 import torch
 from torch import Tensor
-from torch.func import jacfwd, vmap
+from torch.func import jacrev, vmap
 
 from athena.models import SensorModel, motion
 
@@ -16,12 +16,18 @@ def innovation(
     x: Tensor, P: Tensor, z: Tensor, R: Tensor, model: SensorModel
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Broadcasts the leading dimensions of `x, P` against those of `z, R`."""
-    # One vmapped Jacobian per call; per-pair jacfwd set-up dominated tracker time.
+
+    # Each observation has fewer outputs than the six-state input.
+    def observe(state: Tensor) -> tuple[Tensor, Tensor]:
+        expected = model.h(state)
+        return expected, expected
+
     flat = x.reshape(-1, x.shape[-1])
-    H = cast(Tensor, vmap(jacfwd(model.h))(flat)).reshape(
-        *x.shape[:-1], -1, x.shape[-1]
+    jacobians, expected = cast(
+        tuple[Tensor, Tensor], vmap(jacrev(observe, has_aux=True))(flat)
     )
-    y = model.residual(z, model.h(x))
+    H = jacobians.reshape(*x.shape[:-1], -1, x.shape[-1])
+    y = model.residual(z, expected.reshape(*x.shape[:-1], -1))
     S = H @ P @ H.mT + R
     return y, H, S
 

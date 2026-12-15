@@ -32,7 +32,7 @@ flowchart LR
 ## 2. Design principles
 
 1. **One contract between sensors and the tracker.** Every sensor becomes `Measurement(t, kind, z, R)`. The tracker never knows which dataset it's reading. Adding a sensor means adding one `h(x)` and one adapter.
-2. **Math as pure functions, written once.** Each sensor model is a few lines of torch. The Jacobians come from `torch.func.jacfwd`. Nothing is derived by hand, so there's nothing to drift out of sync, and a test checks it against finite differences.
+2. **Pure sensor models.** The EKF uses batched reverse-mode autodiff to obtain the predicted measurements and their Jacobians from the same torch function. A finite-difference test checks the Jacobians used in the innovation.
 3. **Asynchronous by construction.** Each scan carries its own timestamp. Tracks predict over the exact `Δ`. There's no fixed tick and no resampling. Clock offsets are configuration that is estimated, not hidden constants.
 4. **Likelihood-based association.** The cost is `ε + ln det S`, the proper negative log-likelihood, so measurements with different dimensions and noise are compared fairly. Hungarian assignment for the MVP, JPDA as a drop-in stretch.
 5. **Evaluation as a first-class subsystem.** Calib and eval splits, alignment fitted only on calib, and a fixed `T_WB` across ablations.

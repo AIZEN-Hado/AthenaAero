@@ -51,6 +51,16 @@ The six runs pin two distinct Intel Xeon Gold 6133 cores and use two PyTorch thr
 
 The camera combinations miss the 10 ms p99 and 5× real-time targets on this host. The LiDAR and radar combinations meet both targets, and all six runs stay below 1 GB peak RSS. The two-vCPU Codespace benchmark is pending.
 
+### Local tracker rerun after the EKF optimization
+
+On two pinned i7-1255U cores, batched reverse-mode autodiff reduced full-fusion p99 from **12.04 ms to 6.15 ms** and raised throughput from **4.39× to 8.03×** real time. All 26,132 estimates retained their track IDs and timestamps. See `runs/20261215T064244Z-cpu-baseline/` and `runs/20261215T064451Z-cpu-jacrev/` (ADR-037).
+
+| Sensors | p99 (ms) | Real-time factor | Run under `runs/` |
+|---|---:|---:|---|
+| LiDAR + camera | 5.64 | 9.93× | `20261215T064534Z-cpu-jacrev-lidar-camera` |
+| Radar + camera | 5.19 | 10.79× | `20261215T064553Z-cpu-jacrev-radar-camera` |
+| LiDAR + radar + camera (repeat) | 5.67 | 8.19× | `20261215T064618Z-cpu-jacrev-lidar-radar-camera` |
+
 ### Calibration (calib split; LiDAR and camera agree to the last digit locally, on Kaggle and on RunPod; radar locally and on RunPod)
 
 | Sensor | Method | Clock offset | Fit |

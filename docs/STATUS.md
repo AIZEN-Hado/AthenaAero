@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-15
-**Milestone:** M8 RunPod benchmarks, the calibration-only camera gate comparison, and the full Mavic3 held-out ablation are recorded. The camera-fused tracker combinations exceed the two-core latency budget on the measured RunPod host.
+**Milestone:** M8 results are recorded. The optimized EKF meets the full-fusion tracker budget on two local i7-1255U cores. The recorded RunPod benchmark predates this optimization.
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -47,6 +47,9 @@
 - The camera gate reduced calib-split false tracks from 3.54 per minute to zero, reduced coverage from 0.681 to 0.645, and raised RMSE from 0.198 m to 0.661 m. It stays off for the held-out ablation (ADR-035).
 - All six Mavic3 sensor combinations were scored on the eval split using the same LiDAR-derived alignment. Radar + camera reports 0.941 m RMSE, 0.279 coverage, 15 ID switches and 2.5 false tracks per minute. All three sensors reach 0.839 coverage at 0.761 m RMSE. The full table and run paths are in `runs/20261214T221648Z-runpod-m8/ablation.json`. The full-fusion replay is in that run's `eval/runs/20261215T063508Z-lidar-radar-camera/` directory.
 - Local Ruff formatting and lint passed. Strict Pyright reported zero errors, and pytest reported `36 passed, 1 warning` with `camera.npz` installed. Rerun verified the full-fusion recording.
+- Full-fusion profiling attributed 52.2 of 64.4 tracker seconds to the innovation. Batched reverse-mode autodiff (ADR-037) reduced p99 from 12.04 ms to 6.15 ms and raised throughput from 4.39× to 8.03× on the same two local i7-1255U cores. All 26,132 track estimates retain their timestamps and IDs. The eval metrics agree within 1e-9. Evidence: `runs/20261215T064244Z-cpu-baseline/` and `runs/20261215T064451Z-cpu-jacrev/`.
+- Follow-up local runs for all three camera configurations reached 5.19–5.67 ms p99 and 8.19–10.79× real time. Their run directories are listed in the README.
+- The finite-difference property test now checks the Jacobian returned by the innovation. Ruff and strict Pyright passed, and pytest reported `36 passed, 1 warning`.
 
 ## Next
 

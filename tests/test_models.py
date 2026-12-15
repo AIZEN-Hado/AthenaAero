@@ -4,8 +4,8 @@ import pytest
 import torch
 from hypothesis import given
 from hypothesis import strategies as st
-from torch.func import jacfwd
 
+from athena.ekf import innovation
 from athena.models import sensor_model
 from athena.types import CameraIntrinsics
 
@@ -21,11 +21,14 @@ def test_jacobian_matches_central_differences(
     intrinsics = CameraIntrinsics(
         0.7, 650, 600, 320, 240, -0.2, 0.03, 0.002, -0.005, 640, 480
     )
-    h = sensor_model(kind, transform, intrinsics).h
+    model = sensor_model(kind, transform, intrinsics)
     step = 1e-5
     perturbation = torch.eye(6, dtype=torch.float64) * step
-    numerical = (h(x + perturbation) - h(x - perturbation)).mT / (2 * step)
-    H = jacfwd(h)(x)
+    numerical = (model.h(x + perturbation) - model.h(x - perturbation)).mT / (2 * step)
+    z = model.h(x)
+    _, H, _ = innovation(
+        x, torch.eye(6, dtype=x.dtype), z, torch.eye(len(z), dtype=x.dtype), model
+    )
     relative_error = torch.linalg.matrix_norm(H - numerical) / torch.linalg.matrix_norm(
         numerical
     )

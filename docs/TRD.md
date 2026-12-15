@@ -50,7 +50,7 @@ m_d = radtan(m; k1, k2, p1, p2)
 [u, v] = [fx·m_d.x + cx, fy·m_d.y + cy]
 ```
 
-**Jacobian.** `H = torch.func.jacfwd(h)(x)`, in `float64`. Nothing is derived by hand. A property test checks every `H` against central finite differences, with relative error ≤ 1e-6.
+**Jacobian.** The innovation uses `torch.func.jacrev` in `float64`. It batches states with `vmap` and returns `ẑ` as an auxiliary value from the same call. Track initiation still differentiates the position inverse with `jacfwd`. A property test checks the innovation's `H` against central finite differences, with relative error ≤ 1e-6.
 
 **Noise `R`:**
 - `pos3` from LiDAR: `Σ_cluster + σ_floor² I`.
