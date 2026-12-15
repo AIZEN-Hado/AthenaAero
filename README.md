@@ -74,7 +74,8 @@ On two pinned i7-1255U cores, batched reverse-mode autodiff reduced full-fusion 
 The detector reports are in `runs/20261214T221648Z-runpod-m8/summary/`.
 
 - **Training.** The calib split has 865 labelled frames. Labels are Leica GT projected through the fitted camera (ADR-030). The final detector matches 42 of 50 held-back calibration labels at the configured score threshold (84% recall).
-- **TensorRT 11.5 FP16 on the NVIDIA RTX A4000.** p50 is 5.66 ms, about 177 FPS against a 30 FPS target. ModelOpt converted 1,380 of 1,422 nodes to FP16. The Kaggle T4 benchmark is pending.
+- **TensorRT 11.5 FP16 on the NVIDIA RTX A4000.** p50 is 5.66 ms, about 177 FPS against a 30 FPS target. ModelOpt converted 1,380 of 1,422 nodes to FP16.
+- **TensorRT 11.5 FP16 on the Kaggle Tesla T4, the planned target** ([run](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49513243890); `runs/20261215T100022Z-kaggle-infer/`). p50 is 10.44 ms and p90 10.64 ms, about 96 FPS against a 30 FPS target. That Kaggle training run matched 46 of 50 held-back calibration labels (92% recall). Its ONNX Runtime CPU p50 on two threads is 923 ms. It produced 4,162 detections in 4,162 of 5,091 frames, and the ONNX sample through `athena/vision.py` found the drone in 7 of 8 eval frames.
 - **ONNX Runtime on two pinned Xeon cores.** p50 is 1,266 ms.
 - **Camera stream.** 4,170 detections in 4,170 of 5,091 frames.
 

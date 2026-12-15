@@ -60,10 +60,11 @@
 ## Next
 
 - Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
-- [Kaggle training](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49502276278) was dispatched after the fresh extraction. The inference job will report TensorRT latency, CPU latency and a trained ONNX sample replay.
 - The two-vCPU Codespace benchmark requires the `codespace` permission on the GitHub session (OQ-11).
 
 ## Results so far
+
+**Kaggle T4 (2026-12-15).** [Training](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49502276278) finished on Kaggle, but its report download hit a Kaggle API 429. Downloads now retry three times, and inference carries the train report. [Inference](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49513243890) (`runs/20261215T100022Z-kaggle-infer/`): valid recall 0.92 (46 of 50); TensorRT 11.5 FP16 on a Tesla T4 at p50 10.44 ms, p90 10.64 ms, about 96 FPS; ONNX Runtime CPU on two threads at p50 923 ms; 4,162 camera detections in 4,162 of 5,091 frames; the ONNX sample found 7 detections in 8 eval frames, confirming logit slot 0 as the drone class; `pytest -m data` reported `1 passed, 39 deselected`; the streams total 235,568 bytes.
 
 **First RunPod detector and partial ablation** (`runs/20261214T213432Z-runpod-m7/results.json`): an RTX A4000 secure pod at $0.25/h, about 2.35 h, spending **$0.60 of the owner's $3 project budget**, then terminated. The pod reproduced the extract digit for digit. Training needed four fixes: the `rfdetr[train,loggers,onnx]` extras, `torchvision` resolved together with `rfdetr`, a 768 px resolution (calib-valid drones have a median width of 15 px), and a forced reinstall of `athena`. Results: calib-valid recall 0.92; TensorRT 11.5 FP16 p50 5.14 ms (about 195 FPS); ONNX Runtime CPU on 2 threads p50 1021 ms; camera detections 4202 in 4195 of 5091 frames. Eval-split ablation: LiDAR RMSE 0.275 m with coverage 0.431; + radar 0.656 m and 0.718; + camera 0.410 m and 0.524 with 1 ID switch; all three 0.638 m and 0.801.
 
