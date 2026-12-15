@@ -49,7 +49,7 @@ The six runs pin two distinct Intel Xeon Gold 6133 cores and use two PyTorch thr
 | Radar + camera | 12.42 | 4.08× | 702.9 |
 | LiDAR + radar + camera | 14.30 | 3.15× | 739.4 |
 
-The camera combinations miss the 10 ms p99 and 5× real-time targets on this host. The LiDAR and radar combinations meet both targets, and all six runs stay below 1 GB peak RSS. The two-vCPU Codespace benchmark is pending.
+The camera combinations miss the 10 ms p99 and 5× real-time targets on this host. The LiDAR and radar combinations meet both targets, and all six runs stay below 1 GB peak RSS. Those Xeon runs predate the batched-Jacobian speedup. A rerun on a RunPod AMD EPYC 9654, with the tracker pinned to two CPUs and two PyTorch threads (`runs/20261215T111550Z-runpod-cpu-bench/results.json`), measured p99 at 1.47 ms for LiDAR, 1.10 ms for radar and 1.45 ms for LiDAR + radar, at 126×, 91× and 60× real time, with peak RSS of at most 561 MB. Its metrics and calibration match earlier runs exactly. Camera combinations were not rerun there because the camera stream needs the GPU detector. After the speedup, full fusion measures 6.15 ms p99 on two pinned i7 cores. A dedicated two-vCPU machine remains pending (OQ-11).
 
 ### Local tracker rerun after the EKF optimization
 
