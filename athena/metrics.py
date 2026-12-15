@@ -12,6 +12,41 @@ def zone_intervals(t: Array, inside: NDArray[np.bool_]) -> Array:
     return np.c_[t[edges[:-1] == 1], t[edges[1:] == -1]]
 
 
+def zone_notices(
+    t: Array,
+    track_id: NDArray[np.int64],
+    position: Array,
+    radius: float,
+    margin: float,
+    dwell: float,
+    min_height: float,
+) -> Array:
+    """[time, track] notices when the zone turns from clear to occupied (ADR-043).
+
+    Positions are time-ordered and relative to the rig. The track is the one that occupied it first.
+    """
+    spans: list[Array] = []
+    for track in np.unique(track_id):
+        mask = track_id == track
+        times, (x, y, z) = t[mask], position[mask].T
+        r = np.hypot(x, y)
+        enter = (r < radius) & (z >= min_height)
+        leave = (r > radius + margin) | (z < min_height)
+        # Hysteresis: between the thresholds a track keeps the verdict of its last decisive sample.
+        last = np.maximum.accumulate(np.where(enter | leave, np.arange(len(r)), -1))
+        inside = (last >= 0) & enter[np.maximum(last, 0)]
+        intervals = zone_intervals(times, inside)
+        dwelt = intervals[intervals[:, 1] - intervals[:, 0] >= dwell]
+        spans.append(
+            np.c_[dwelt[:, 0] + dwell, dwelt[:, 1], np.full(len(dwelt), track)]
+        )
+    stacked = np.concatenate(spans) if spans else np.empty((0, 3))
+    stacked = stacked[np.argsort(stacked[:, 0], kind="stable")]
+    # A span that starts while an earlier one is still open belongs to the same incursion.
+    occupied_until = np.r_[-np.inf, np.maximum.accumulate(stacked[:-1, 1])]
+    return stacked[stacked[:, 0] > occupied_until][:, [0, 2]]
+
+
 def audit_alerts(
     window: tuple[float, float], presence: Array, alerts: Array
 ) -> dict[str, int | float | None]:

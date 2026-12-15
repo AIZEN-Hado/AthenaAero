@@ -28,13 +28,14 @@ The field replay, derived display samples and both animations adapt MMAUD by Yua
 
 [**Open the monitor console ↗**](https://athenaaero.fizzmoth.dev/monitor) A site-monitoring view of the same fused run. It shows every confirmed track on a plan map around the rig, a protected zone, a live track table, an event log and a downloadable JSON incident report. It replays recorded data and is not a live feed.
 
-A notice is a confirmed track entering a 12 m cylinder about the rig (ADR-043). Leica ground truth defines when the drone was really inside. `athena monitor <run> --radius 12` scores the notices with the alert audit on the eval split:
+A notice fires when a 12 m cylinder about the rig turns from clear to occupied by a confirmed track at least 2 m above the rig (ADR-044). Leica ground truth defines when the drone was really inside. The height gate was chosen on the calib split, where it caught the one incursion with no false notice (`runs/20261215T160329Z-monitor-tune-site/`). `athena monitor <run>` scored it once on the eval split:
 
-| Incursions alerted | Median first notice | False notices | Repeats | Absence reviewed |
-|---:|---:|---:|---:|---:|
-| 3 of 3 | 3.1 s | 22 | 13 | 42 s |
+| Rule | Incursions alerted | False notices | Repeats | Absence reviewed |
+|---|---:|---:|---:|---:|
+| Per-track entries, no gate (ADR-043) | 3 of 3 | 22 | 13 | 42 s |
+| Site-level, 2 m height gate (ADR-044) | 0 of 3 | 4 | 0 | 42 s |
 
-Every incursion was caught, but clutter tracks near the rig produce false notices, and tracks flicker at the zone edge. A dwell time or edge hysteresis, tuned on the calib split, is the next step. Source: `monitor.json` in the fused run directory listed under Results.
+The audit counts a notice only inside an incursion. Each incursion's nearest notice came before Leica showed the drone entering, by 0.14 s, 4.62 s and 0.04 s. The fused estimate (0.76 m RMSE) crosses the zone line first. The per-track rule's 3 of 3 came from repeat notices that happened to fall inside the episodes. The next step is a tolerance for early notices, fixed in advance and tested on a second recording. Source: `monitor.json` in the fused run directory listed under Results.
 
 ## Highlights
 
@@ -130,7 +131,7 @@ uv run athena track --seq mavic3 --sensors lidar,radar,camera --name fused
 uv run athena align runs/<run-id>
 uv run athena eval runs/<run-id>                # metrics.json and plots/trajectory.png
 uv run athena replay runs/<run-id> --viewer-gif # includes replay-viewer.gif
-uv run athena monitor runs/<run-id> --radius 12 # monitor.json for the console
+uv run athena monitor runs/<run-id>            # monitor.json for the console ([monitor] in athena.toml)
 uv run athena bench --seq mavic3 --sensors lidar,radar
 ```
 

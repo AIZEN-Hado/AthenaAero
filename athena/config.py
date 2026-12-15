@@ -71,6 +71,14 @@ class MetricsConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class MonitorConfig:
+    radius_m: float
+    margin_m: float
+    dwell_s: float
+    min_height_m: float
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     tracker: TrackerConfig
     split: SplitConfig
@@ -80,6 +88,8 @@ class Config:
     detect: dict[str, DetectConfig]
     align: AlignConfig
     metrics: MetricsConfig
+    # None only for run copies of athena.toml written before M9 added [monitor].
+    monitor: MonitorConfig | None
 
 
 def _finite(value: object) -> bool:
@@ -107,6 +117,17 @@ def _validate(config: Config) -> None:
     for key, value in positive.items():
         if not _finite(value) or value <= 0:
             raise ConfigError(f"{key} must be finite and positive")
+    if config.monitor is not None:
+        monitor = config.monitor
+        if not _finite(monitor.radius_m) or monitor.radius_m <= 0:
+            raise ConfigError("monitor.radius_m must be finite and positive")
+        for key in ("margin_m", "dwell_s"):
+            value = getattr(monitor, key)
+            if not _finite(value) or value < 0:
+                raise ConfigError(f"monitor.{key} must be finite and nonnegative")
+        # -inf is allowed and turns the height gate off.
+        if not monitor.min_height_m < float("inf"):
+            raise ConfigError("monitor.min_height_m must be below infinity")
     if not _finite(tracker.q) or tracker.q < 0:
         raise ConfigError("tracker.q must be finite and nonnegative")
     for key, value in {
@@ -170,7 +191,7 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
     try:
         with path.open("rb") as source:
             settings = tomllib.load(source)
-        if settings.keys() != {
+        if settings.keys() - {"monitor"} != {
             "tracker",
             "split",
             "offsets_s",
@@ -181,7 +202,7 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
             "metrics",
         }:
             raise ConfigError(
-                "Expected tracker, split, offsets_s, radar, camera, detect, align and metrics sections"
+                "Expected tracker, split, offsets_s, radar, camera, detect, align and metrics sections, and optionally monitor"
             )
         settings["tracker"]["confirm"] = tuple(settings["tracker"]["confirm"])
         settings["tracker"]["confirm_with"] = tuple(settings["tracker"]["confirm_with"])
@@ -198,6 +219,7 @@ def load_config(path: Path = Path("athena.toml")) -> Config:
             },
             AlignConfig(**settings["align"]),
             MetricsConfig(**settings["metrics"]),
+            MonitorConfig(**settings["monitor"]) if "monitor" in settings else None,
         )
         _validate(config)
     except (KeyError, TypeError, ValueError) as error:

@@ -51,3 +51,9 @@ camera_inlier_deg = 0.5  # bearing residual for an inlier (ADR-029)
 [metrics]
 d_cov = 2.0
 d_match = 3.0
+
+[monitor]
+radius_m = 12.0         # protected cylinder about the rig (ADR-043)
+margin_m = 0.0          # a track inside stays inside until it is this far beyond the radius
+dwell_s = 0.0           # a track must stay inside this long before a notice
+min_height_m = 2.0      # m above the rig; lower tracks never raise a notice (tuning log)

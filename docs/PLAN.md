@@ -105,7 +105,7 @@ Accept:
 
 ### M9: Airspace Monitor showcase (after M8)
 
-Build: `athena monitor <run> --radius R` exports the aligned confirmed tracks, a protected zone (a vertical cylinder of radius R about the rig's LiDAR origin), zone-entry alerts and a measured alert audit (ADR-038) to `monitor.json`. Presence episodes come from Leica inside the zone, and alerts are confirmed-track entries. Both use the eval split only. `showcase/monitor.html` replays the file as a monitoring console with a plan map, zone, track list, event log, audit card, sensor activity and a JSON incident report.
+Build: `athena monitor <run>` exports the aligned confirmed tracks, a protected zone (a vertical cylinder about the rig's LiDAR origin, set in `[monitor]` of `athena.toml`), zone notices (ADR-044) and a measured alert audit (ADR-038) to `monitor.json`. Presence episodes come from Leica inside the zone, and alerts are confirmed-track entries. Both use the eval split only. `showcase/monitor.html` replays the file as a monitoring console with a plan map, zone, track list, event log, audit card, sensor activity and a JSON incident report.
 
 Accept:
 - A unit test covers zone intervals: entry, exit, re-entry and a track that starts inside.

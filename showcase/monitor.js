@@ -2,18 +2,28 @@
 // Dark console palette; canvas.js colours suit the light field-notes page.
 const paint = {alert: "#ff8a5c", ref: "#a9a4ff", text: "#c9cbe0", quiet: "#7f86a0", ring: "#2b3245"}, trail = 8, fresh = 1;
 
-// Zone entry times per track from the quarter-second display samples (shortcut: coarser than the exported full-rate alerts).
-function entries(tracks, radius) {
-  const alerts = [];
+// The ADR-044 rule (zone turns from clear to occupied) on quarter-second display samples.
+// shortcut: coarser than the exported full-rate notices, so only the exported radius is measured.
+function notices(tracks, rule, radius) {
+  const low = rule.min_height_m ?? -Infinity, spans = [];
   for (const [id, rows] of Object.entries(tracks)) {
-    let was = false;
-    for (const [t, x, y] of rows) {
-      const inside = Math.hypot(x, y) < radius;
-      if (inside && !was) alerts.push([t, Number(id)]);
-      was = inside;
+    let inside = false, start = null, previous = null;
+    const close = end => { if (start !== null && end - start >= rule.dwell_s) spans.push([start + rule.dwell_s, end, Number(id)]); start = null; };
+    for (const [t, x, y, z] of rows) {
+      const r = Math.hypot(x, y);
+      if (r < radius && z >= low) inside = true;
+      else if (r > radius + rule.margin_m || z < low) inside = false;
+      if (inside && start === null) start = t;
+      if (!inside && start !== null) close(previous);
+      previous = t;
     }
+    close(previous);
   }
-  return alerts.sort((a, b) => a[0] - b[0]);
+  spans.sort((a, b) => a[0] - b[0]);
+  const onsets = [];
+  let occupied = -Infinity;
+  for (const [start, stop, id] of spans) { if (start > occupied) onsets.push([start, id]); occupied = Math.max(occupied, stop); }
+  return onsets;
 }
 
 function latest(rows, time) {
@@ -29,7 +39,7 @@ async function init() {
     return response.json();
   }));
   const {tracks, truth, presence, audit, zone, duration_s: end} = monitor;
-  const exported = zone.radius_m, counts = field.counts;
+  const exported = zone.radius_m, low = zone.min_height_m ?? -Infinity, counts = field.counts;
   let radius = exported, alerts = monitor.alerts, time = Math.min(presence[0]?.[0] + 2 || 0, end), running = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = null, frame = null;
 
   el("source").textContent = monitor.source;
@@ -38,10 +48,13 @@ async function init() {
   el("radius").value = exported;
   el("audit-radius").textContent = exported + " m";
   el("recall").innerHTML = `${audit.alerted_episodes}<small> of ${audit.presence_episodes}</small>`;
-  el("delay").innerHTML = `${audit.median_first_alert_delay_s.toFixed(1)}<small> s</small>`;
+  el("gate").textContent = zone.min_height_m === null ? "any height" : `${zone.min_height_m} m above the rig`;
+  // Diagnostic, not the audit: signed time from each Leica entry to its nearest notice.
+  const offsets = presence.map(([start]) => monitor.alerts.reduce((best, [t]) => Math.abs(t - start) < Math.abs(best) ? t - start : best, Infinity));
+  el("timing").innerHTML = offsets.map(dt => Number.isFinite(dt) ? (dt > 0 ? "+" : "−") + Math.abs(dt).toFixed(2) : "—").join(" · ") + "<small> s</small>";
   el("false").textContent = audit.false_alerts;
   el("negative").textContent = (audit.reviewed_negative_hours * 3600).toFixed(0) + " s";
-  el("repeats").textContent = audit.repeat_alerts;
+
 
   function draw() {
     const {ctx, w, h} = surface("map"), scale = Math.min(w, h) / 2 / 19, cx = w / 2, cy = h / 2 + 6;
@@ -63,7 +76,7 @@ async function init() {
     for (const [id, rows] of Object.entries(tracks)) {
       const i = latest(rows, time);
       if (i < 0 || time - rows[i][0] > fresh) continue;
-      const [t, x, y, z] = rows[i], inside = Math.hypot(x, y) < radius, color = inside ? paint.alert : paint.quiet;
+      const [t, x, y, z] = rows[i], inside = Math.hypot(x, y) < radius && z >= low, color = inside ? paint.alert : paint.quiet;
       const history = rows.slice(0, i + 1).filter(r => r[0] > time - trail).map(r => pixel(r.slice(1)));
       line(ctx, history, color + "99", 1.6);
       const [px, py] = pixel([x, y]);
@@ -76,7 +89,7 @@ async function init() {
     el("tracks").replaceChildren(...active.map(track => {
       const row = document.createElement("tr");
       if (track.inside) row.className = "inside";
-      for (const text of [track.id, track.range.toFixed(1) + " m", track.z.toFixed(1) + " m", track.speed.toFixed(1) + " m/s", track.inside ? "INSIDE" : "outside"]) {
+      for (const text of [track.id, track.range.toFixed(1) + " m", track.z.toFixed(1) + " m", track.speed.toFixed(1) + " m/s", track.inside ? "INSIDE" : track.range < radius ? "below gate" : "outside"]) {
         const cell = document.createElement("td"); cell.textContent = text; row.append(cell);
       }
       return row;
@@ -93,7 +106,7 @@ async function init() {
     el("seek").value = time;
     el("log").replaceChildren(...past.slice(-12).reverse().map(([t, id]) => {
       const item = document.createElement("li");
-      item.textContent = `T+${t.toFixed(1)} s · Track ${id} entered the ${radius} m zone`;
+      item.textContent = `T+${t.toFixed(1)} s · Zone occupied · Track ${id}`;
       return item;
     }));
 
@@ -134,7 +147,7 @@ async function init() {
   }
   function setRadius(value) {
     radius = value;
-    alerts = radius === exported ? monitor.alerts : entries(tracks, radius);
+    alerts = radius === exported ? monitor.alerts : notices(tracks, zone, radius);
     el("radius-value").textContent = radius + " m";
     el("radius-note").textContent = radius === exported
       ? `Notices and the audit are measured at ${exported} m from full-rate tracks.`

@@ -5,6 +5,7 @@ import resource
 import shutil
 import sys
 from collections.abc import Iterable, Iterator
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import mkdtemp
@@ -15,7 +16,7 @@ import torch
 from scipy.linalg import block_diag
 
 from athena.align import interpolate, robust_umeyama, time_offset
-from athena.config import load_config
+from athena.config import ConfigError, MonitorConfig, load_config
 from athena.data.alert_review import parse_review
 from athena.data.streams import (
     Stream,
@@ -24,7 +25,7 @@ from athena.data.streams import (
     scans,
     write_stream,
 )
-from athena.metrics import audit_alerts, evaluate, zone_intervals
+from athena.metrics import audit_alerts, evaluate, zone_intervals, zone_notices
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
 from athena.types import CameraIntrinsics, Scan
@@ -226,31 +227,62 @@ def evaluate_run(run_directory: Path) -> Path:
     return path
 
 
-def monitor(run_directory: Path, radius: float) -> Path:
-    """Export eval-split tracks, zone-entry alerts and their audit (ADR-038) for the console."""
+def site_frame(
+    run_directory: Path,
+) -> tuple[np.ndarray, np.ndarray, float, np.ndarray, np.ndarray, np.ndarray]:
+    """GT and aligned track positions relative to the rig: gt_t, gt_p, eval_start, t, track_id, p."""
     gt_t, gt_p, eval_start = _ground_truth(run_directory)
     sequence = json.loads((run_directory / "run.json").read_text())["seq"]
     calib = json.loads((Path("data/streams") / sequence / "calib.json").read_text())
     T = np.array(calib["lidar"]["T_SB"])
-    # The protected zone is a vertical cylinder about the rig, placed at the LiDAR origin in `W`.
-    site = np.r_[(-T[:3, :3].T @ T[:3, 3])[:2], 0.0]
+    # The rig sits at the LiDAR origin in `W`; heights are measured from it too.
+    site = -T[:3, :3].T @ T[:3, 3]
     times, track_ids, states, _, _ = _aligned(run_directory)
+    return gt_t, gt_p - site, eval_start, times, track_ids, states[:, :3] - site
+
+
+def zone_audit(
+    gt_t: np.ndarray,
+    gt_p: np.ndarray,
+    t: np.ndarray,
+    track_id: np.ndarray,
+    p: np.ndarray,
+    window: tuple[float, float],
+    rule: MonitorConfig,
+) -> tuple[np.ndarray, np.ndarray, dict[str, int | float | None]]:
+    """Notices, Leica presence episodes and their audit (ADR-038) inside `window`."""
+    keep = (t >= window[0]) & (t <= window[1])
+    notices = zone_notices(
+        t[keep],
+        track_id[keep],
+        p[keep],
+        rule.radius_m,
+        rule.margin_m,
+        rule.dwell_s,
+        rule.min_height_m,
+    )
+    in_window = (gt_t >= window[0]) & (gt_t <= window[1])
+    presence = zone_intervals(
+        gt_t[in_window], np.hypot(*gt_p[in_window, :2].T) < rule.radius_m
+    )
+    return notices, presence, audit_alerts(window, presence, notices[:, 0])
+
+
+def monitor(run_directory: Path) -> Path:
+    """Export eval-split tracks, zone notices and their audit for the console (ADR-043)."""
+    # The notice rule is post-processing, so it comes from the current athena.toml, not the run's copy.
+    rule = load_config().monitor
+    if rule is None:
+        raise ConfigError("athena.toml needs a [monitor] section for athena monitor")
+    gt_t, gt_p, eval_start, times, track_ids, positions = site_frame(run_directory)
+    window = (eval_start, float(gt_t[-1]))
+    notices, presence, audit = zone_audit(
+        gt_t, gt_p, times, track_ids, positions, window, rule
+    )
     keep = (times >= eval_start) & (times <= gt_t[-1])
-    times, track_ids, positions = times[keep], track_ids[keep], states[keep, :3] - site
-    inside = np.linalg.norm(positions[:, :2], axis=1) < radius
-    alerts = sorted(
-        (float(start), int(track_id))
-        for track_id in np.unique(track_ids)
-        for start in zone_intervals(
-            times[track_ids == track_id], inside[track_ids == track_id]
-        )[:, 0]
-    )
+    times, track_ids, positions = times[keep], track_ids[keep], positions[keep]
     in_eval = gt_t >= eval_start
-    truth_t, truth_p = gt_t[in_eval], gt_p[in_eval] - site
-    presence = zone_intervals(truth_t, np.linalg.norm(truth_p[:, :2], axis=1) < radius)
-    audit = audit_alerts(
-        (eval_start, float(gt_t[-1])), presence, np.array([t for t, _ in alerts])
-    )
+    truth_t, truth_p = gt_t[in_eval], gt_p[in_eval]
     # Display samples: each track's first estimate in each quarter second.
     bins = np.floor((times - eval_start) / 0.25).astype(np.int64)
     first = np.sort(np.unique(np.c_[track_ids, bins], axis=0, return_index=True)[1])
@@ -262,9 +294,13 @@ def monitor(run_directory: Path, radius: float) -> Path:
     document = {
         "source": run_directory.name,
         "attribution": "Derived from MMAUD, Yuan et al., ICRA 2024. CC BY-NC-SA 4.0.",
-        "frame": "Leica frame W in metres, x and y relative to the rig; t in seconds from the eval split start",
+        "frame": "Leica frame W in metres relative to the rig; t in seconds from the eval split start",
         "duration_s": round(float(gt_t[-1] - eval_start), 3),
-        "zone": {"radius_m": radius},
+        # JSON has no infinity; null marks a disabled height gate.
+        "zone": {
+            key: value if np.isfinite(value) else None
+            for key, value in asdict(rule).items()
+        },
         "tracks": {
             str(track_id): np.c_[shown_t, shown_p][shown_ids == track_id]
             .round(3)
@@ -272,7 +308,7 @@ def monitor(run_directory: Path, radius: float) -> Path:
             for track_id in np.unique(shown_ids)
         },
         "truth": np.c_[truth_t - eval_start, truth_p].round(3).tolist(),
-        "alerts": [[round(t - eval_start, 3), track_id] for t, track_id in alerts],
+        "alerts": [[round(t - eval_start, 3), int(track)] for t, track in notices],
         "presence": (presence - eval_start).round(3).tolist(),
         "audit": audit,
     }
@@ -303,9 +339,7 @@ def main(arguments: list[str] | None = None) -> None:
     replay_command.add_argument("run_directory", type=Path)
     replay_command.add_argument("--viewer-gif", action="store_true")
     commands.add_parser("audit-alerts").add_argument("review", type=Path)
-    monitor_command = commands.add_parser("monitor")
-    monitor_command.add_argument("run_directory", type=Path)
-    monitor_command.add_argument("--radius", type=float, required=True)
+    commands.add_parser("monitor").add_argument("run_directory", type=Path)
     vision = commands.add_parser("vision")
     vision.add_argument("--seq", required=True)
     vision.add_argument("model", type=Path)
@@ -332,9 +366,7 @@ def main(arguments: list[str] | None = None) -> None:
     elif options.command == "eval":
         path = evaluate_run(options.run_directory)
     elif options.command == "monitor":
-        if not 0 < options.radius < float("inf"):
-            parser.error("--radius must be a positive number of metres")
-        path = monitor(options.run_directory, options.radius)
+        path = monitor(options.run_directory)
     elif options.command == "vision":
         from athena.vision import camera_stream
 
