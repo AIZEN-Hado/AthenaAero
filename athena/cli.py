@@ -17,7 +17,13 @@ from scipy.linalg import block_diag
 from athena.align import interpolate, robust_umeyama, time_offset
 from athena.config import load_config
 from athena.data.alert_review import parse_review
-from athena.data.streams import Stream, read_ground_truth, read_stream, scans
+from athena.data.streams import (
+    Stream,
+    read_ground_truth,
+    read_stream,
+    scans,
+    write_stream,
+)
 from athena.metrics import audit_alerts, evaluate
 from athena.models import SensorModel, sensor_model
 from athena.tracker import run
@@ -170,24 +176,38 @@ def align(run_directory: Path) -> Path:
 
 
 def evaluate_run(run_directory: Path) -> Path:
-    """Write TRD §8 metrics on the eval split after the run's alignment."""
+    """Write TRD §8 metrics and a trajectory plot on the eval split."""
+    from athena.eval_plots import plot_trajectory
+
     gt_t, gt_p, calib_end = _ground_truth(run_directory)
     metrics_config = load_config(run_directory / "config.toml").metrics
     alignment = json.loads((run_directory / "align.json").read_text())
     R, translation = np.array(alignment["R"]), np.array(alignment["t"])
-    estimates = np.load(run_directory / "estimates.npz")
     rotation = block_diag(R, R)
-    metrics = evaluate(
-        estimates["t"] + alignment["delta_s"],
-        estimates["track_id"],
-        estimates["x"] @ rotation.T + np.r_[translation, np.zeros(3)],
-        rotation @ estimates["P"] @ rotation.T,
-        estimates["scan_t"] + alignment["delta_s"],
+    with np.load(run_directory / "estimates.npz") as estimates:
+        times = estimates["t"] + alignment["delta_s"]
+        track_ids = estimates["track_id"]
+        states = estimates["x"] @ rotation.T + np.r_[translation, np.zeros(3)]
+        metrics = evaluate(
+            times,
+            track_ids,
+            states,
+            rotation @ estimates["P"] @ rotation.T,
+            estimates["scan_t"] + alignment["delta_s"],
+            gt_t,
+            gt_p,
+            calib_end,
+            metrics_config.d_cov,
+            metrics_config.d_match,
+        )
+    plot_trajectory(
+        run_directory / "plots" / "trajectory.png",
+        times,
+        track_ids,
+        states[:, :3],
         gt_t,
         gt_p,
         calib_end,
-        metrics_config.d_cov,
-        metrics_config.d_match,
     )
     metrics |= json.loads((run_directory / "latency.json").read_text())
     path = run_directory / "metrics.json"
@@ -211,9 +231,16 @@ def main(arguments: list[str] | None = None) -> None:
             default=[],
             help="inject a clock shift, e.g. lidar=0.05 (TRD §7)",
         )
-    for command in ("align", "eval", "replay"):
+    for command in ("align", "eval"):
         commands.add_parser(command).add_argument("run_directory", type=Path)
+    replay_command = commands.add_parser("replay")
+    replay_command.add_argument("run_directory", type=Path)
+    replay_command.add_argument("--viewer-gif", action="store_true")
     commands.add_parser("audit-alerts").add_argument("review", type=Path)
+    vision = commands.add_parser("vision")
+    vision.add_argument("--seq", required=True)
+    vision.add_argument("model", type=Path)
+    vision.add_argument("frames", type=Path, nargs="+")
     options = parser.parse_args(arguments)
     if options.command in ("track", "bench"):
         if options.command == "bench":
@@ -235,6 +262,25 @@ def main(arguments: list[str] | None = None) -> None:
         path = align(options.run_directory)
     elif options.command == "eval":
         path = evaluate_run(options.run_directory)
+    elif options.command == "vision":
+        from athena.vision import camera_stream
+
+        calibration = Path("data/streams") / options.seq / "calib.json"
+        camera = json.loads(calibration.read_text())["camera"]
+        stream = camera_stream(
+            options.model,
+            options.frames,
+            camera["width"],
+            camera["height"],
+            load_config().camera,
+        )
+        runs = Path("runs")
+        runs.mkdir(exist_ok=True)
+        run_directory = Path(
+            mkdtemp(prefix=f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-vision-", dir=runs)
+        )
+        path = run_directory / "camera.npz"
+        write_stream(path, stream)
     elif options.command == "audit-alerts":
         review = options.review.read_text()
         try:
@@ -252,6 +298,6 @@ def main(arguments: list[str] | None = None) -> None:
     else:
         from athena.viz import replay
 
-        path = replay(options.run_directory)
+        path = replay(options.run_directory, viewer_gif=options.viewer_gif)
     # TRD §12: the output path is the last line.
     sys.stdout.write(f"{path}\n")

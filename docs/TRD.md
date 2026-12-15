@@ -115,8 +115,8 @@ All arrays are stored in `.npz` in a CSR layout. Ragged per-scan data is a flat 
 - `estimates.npz`: `t, track_id, x (K,6), P (K,6,6)`, and `scan_t` with every processed scan time
 - `align.json`: `R, t, δ`, fit window and residual. With `B = W` (ADR-024) it keeps the identity and stores the free refit under `check_fit`.
 - `metrics.json`, `latency.json`
-- `plots/*.png`
-- `replay.rrd` and `replay.gif`, generated from confirmed estimates by `athena replay`
+- `plots/trajectory.png` from `athena eval`, with aligned confirmed estimates and Leica positions over the eval split
+- `replay.rrd` and `replay.gif` from `athena replay`, plus `replay-viewer.gif` with `--viewer-gif`
 
 ## 7. Alignment and time sync
 
@@ -184,7 +184,7 @@ The README states plainly that a T4 is a datacentre GPU, used here as a stand-in
 
 ## 10. Detection front-ends
 
-**LiDAR and radar** (`data/detect.py`, runs inside the `extract` job):
+**LiDAR and radar** (`data/mmaud.py` and `data/detect.py`, run inside the `extract` job):
 1. Static background: build voxel occupancy frequency over the **calib split** frames. Drop points in voxels that are occupied in more than `β` of the frames.
 2. Range and height gates from config.
 3. Clustering: radius graph (`scipy.spatial.cKDTree.query_pairs`), then `scipy.sparse.csgraph.connected_components`. Drop clusters with fewer than `n_min` points.
@@ -198,6 +198,7 @@ The README states plainly that a T4 is a datacentre GPU, used here as a stand-in
   - Record which source was used in DATA.md.
 - Export: ONNX (opset pinned at build time), then a TensorRT FP16 engine built on the T4.
 - Inference: boxes with score ≥ τ become `pixel` measurements `(u, v)` at the box centre, with `R` from the box size.
+- Sample replay uses the FP32 RF-DETR export with raw `dets` and `labels` outputs. It runs ONNX Runtime on the CPU and writes native left-camera pixel measurements. See DATA §4 for the input image layout.
 
 ## 11. Configuration (`athena.toml`)
 
@@ -266,13 +267,15 @@ athena track --seq SEQ --sensors a,b,c [--name NAME] [--offset radar=0.05]
 athena align RUN_DIR
 athena eval  RUN_DIR
 athena bench --seq SEQ --sensors a,b,c [--name NAME]
-athena replay RUN_DIR
+athena replay RUN_DIR [--viewer-gif]
+athena vision --seq SEQ MODEL FRAME [FRAME ...]
 athena sim   [--seed N]        # writes synthetic streams for demos and tests
 ```
 
 `athena track` writes a run directory (§6) and prints its path on the last line.
 `athena bench` runs the same tracker on two logical CPUs from the current Linux affinity mask and sets PyTorch to two threads. It writes the run directory and its `latency.json`.
-`athena replay` reads an existing run and writes a Rerun recording with one timed entity per track and a headless GIF of track histories. It prints the GIF path on the last line.
+`athena replay` reads an existing run and writes a Rerun recording with one timed entity per track and a headless GIF of track histories. With `--viewer-gif`, it also captures the 3D view from the Rerun recording. Viewer capture requires a working graphics backend such as Vulkan with Mesa lavapipe. The command prints the selected GIF path on the last line.
+`athena vision` reads timestamped PNG samples and writes `camera.npz` under a new run directory. It uses the left-camera dimensions in `data/streams/<seq>/calib.json` and the score and covariance settings in `athena.toml`.
 
 ## 13. Testing
 

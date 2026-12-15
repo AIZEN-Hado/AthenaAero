@@ -1,7 +1,7 @@
 # STATUS
 
 **Updated:** 2026-12-15
-**Milestone:** M8 results are recorded. The optimized EKF meets the full-fusion tracker budget on two local i7-1255U cores. The recorded RunPod benchmark predates this optimization.
+**Milestone:** M8 evaluation plots and the Rerun viewer GIF are recorded. The optimized EKF meets the full-fusion tracker budget on two local i7-1255U cores.
 **Branch:** `m2-extract` (validation)
 
 ## Done
@@ -52,11 +52,16 @@
 - The finite-difference property test now checks the Jacobian returned by the innovation. Ruff and strict Pyright passed, and pytest reported `36 passed, 1 warning`.
 - Audited the raw Mavic3 calibration scans for longer-range radar evidence. At the fitted clock offset, zero of 144 scans with expected range ≥ 14 m contained a raw return within 1 m of that radial range. The count stayed zero across the ±0.5 s clock-search interval. The audit is in `runs/20261215T072754Z-radar-range-audit/audit.json`, with the range breakdown in DATA §4.
 - Added `athena audit-alerts` for offline civilian warning evaluation (ADR-038). It reports episode recall, first-alert delay, repeat notices, false notices and reviewed absence time. The synthetic check is in `runs/20261215T082017Z-alert-audit-jsva6gca/`. Ruff and strict Pyright passed, and pytest reported `39 passed, 1 warning`. The current Mavic3 results cannot establish a field false-alert rate for warnings.
+- Added `plots/trajectory.png` to `athena eval` and regenerated it for all six Mavic3 ablations. Every rerun metric matched `runs/20261214T221648Z-runpod-m8/ablation.json` exactly. The fused run at `eval/runs/20261215T063508Z-lidar-radar-camera/` also contains `replay-viewer.gif`. Rerun verified the RRD, and the GIF decoded to 114 distinct frames (ADR-039).
+- Moved timestamped point-cloud loading and stream assembly to `athena/data/mmaud.py`. Re-extracting the recorded raw Mavic3 point clouds locally reproduced both existing streams within `1e-12` absolute tolerance. The [fresh Kaggle extraction](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49499052784) at `60de512` passed the stream schema test before the module move. Reports are in `runs/20261215-kaggle-extract-49499052784/`.
+- Added `athena vision` for timestamped PNGs with the FP32 RF-DETR export (ADR-040). The CPU smoke run used two recorded frames and a synthetic ONNX graph with known boxes and logits. It wrote a valid pixel stream at `runs/20261215T085608Z-vision-hbg8_plb/camera.npz`.
+- Ruff format, Ruff lint and strict Pyright passed. Local pytest reported `40 passed, 1 warning`, including the real-data stream test.
 
 ## Next
 
 - Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
-- Benchmark on a 2-vCPU Codespace and a T4, pending OQ-11.
+- [Kaggle training](https://github.com/AIZEN-Hado/AthenaAero/actions/runs/49502276278) was dispatched after the fresh extraction. The inference job will report TensorRT latency, CPU latency and a trained ONNX sample replay.
+- The two-vCPU Codespace benchmark requires the `codespace` permission on the GitHub session (OQ-11).
 
 ## Results so far
 

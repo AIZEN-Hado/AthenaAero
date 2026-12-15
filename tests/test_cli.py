@@ -55,6 +55,7 @@ def test_track_align_and_eval_write_a_complete_run(
     assert alignment["rms_residual_m"] < 0.3
     assert metrics["rmse_m"] < 0.15 and metrics["id_switches"] == 0
     assert {"coverage", "false_tracks_per_min", "nees", "p99_ms"} <= metrics.keys()
+    assert (Path(run) / "plots/trajectory.png").read_bytes().startswith(b"\x89PNG")
 
 
 def test_track_refuses_a_sensor_without_a_verified_extrinsic(

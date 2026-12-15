@@ -42,15 +42,15 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  cli --> tracker & align & metrics & viz & streams & vision
+  cli --> tracker & align & metrics & eval_plots & viz & streams & vision
   tracker --> ekf & models & types & config
   ekf --> models
   models --> geometry
   align --> geometry
   metrics --> types
   streams --> types
-  detect --> streams
   mmaud --> streams & detect
+  vision --> mmaud & streams
   sim --> models & types
 ```
 

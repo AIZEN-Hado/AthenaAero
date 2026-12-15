@@ -100,10 +100,13 @@ GitHub Actions dispatches the Kaggle jobs. Retrieve the private measurement stre
 gh workflow run kaggle.yml -f job=extract      # dataset → measurement streams
 uv sync && uv run pytest -q
 uv run athena track --seq mavic3 --sensors lidar,radar,camera --name fused
-uv run athena align runs/<run-id> && uv run athena eval runs/<run-id>
-uv run athena replay runs/<run-id>             # replay.rrd and replay.gif
+uv run athena align runs/<run-id>
+uv run athena eval runs/<run-id>                # metrics.json and plots/trajectory.png
+uv run athena replay runs/<run-id> --viewer-gif # includes replay-viewer.gif
 uv run athena bench --seq mavic3 --sensors lidar,radar
 ```
+
+Run ONNX Runtime on timestamped PNGs with `uv run athena vision --seq mavic3 model.onnx path/to/sample/*.png`. Use the private FP32 RF-DETR export from Kaggle and the sequence's `calib.json`. The command writes a separate `camera.npz` under `runs/`.
 
 ## Docs
 

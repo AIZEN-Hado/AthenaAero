@@ -113,7 +113,7 @@ def onnxruntime_cpu(onnx: Path) -> dict[str, object]:
 
 
 def camera_stream(
-    checkpoint: Path, streams: Path, sha: str, raw: Path
+    checkpoint: Path, onnx: Path, streams: Path, sha: str, raw: Path
 ) -> dict[str, object]:
     from urllib.request import urlopen
 
@@ -122,7 +122,8 @@ def camera_stream(
     from rfdetr import RFDETRNano
 
     from athena.config import load_config
-    from athena.data.streams import Stream, write_stream
+    from athena.data.streams import Stream, read_ground_truth, write_stream
+    from athena.vision import camera_stream as onnx_camera_stream
 
     config_path = raw / "athena.toml"
     raw.mkdir(parents=True, exist_ok=True)
@@ -131,7 +132,8 @@ def camera_stream(
     ) as source:
         config_path.write_bytes(source.read())
     config = load_config(config_path)
-    width = json.loads((streams / "calib.json").read_text())["camera"]["width"]
+    camera = json.loads((streams / "calib.json").read_text())["camera"]
+    width, height = camera["width"], camera["height"]
 
     api = HfApi()
     revision = api.dataset_info(REPO, token=False).sha
@@ -154,6 +156,23 @@ def camera_stream(
         token=False,
         max_workers=16,
     )
+
+    gt_t, _ = read_ground_truth(streams / "gt.npz")
+    eval_start = gt_t[0] + config.split.calib_fraction * (gt_t[-1] - gt_t[0])
+    evaluation = [
+        raw / path
+        for path in images
+        if eval_start <= float(Path(path).stem) <= gt_t[-1]
+    ]
+    if not evaluation:
+        raise ValueError("No camera samples in the evaluation split")
+    samples = [
+        evaluation[index]
+        for index in np.linspace(
+            0, len(evaluation) - 1, min(8, len(evaluation)), dtype=int
+        )
+    ]
+    onnx_sample = onnx_camera_stream(onnx, samples, width, height, config.camera)
 
     model = RFDETRNano(
         pretrain_weights=str(checkpoint), resolution=config.camera.train_resolution
@@ -184,6 +203,7 @@ def camera_stream(
         "frames": len(images),
         "detections": int(sum(counts)),
         "frames_with_detection": int(np.count_nonzero(counts)),
+        "onnx_sample": {"frames": len(onnx_sample.t), "detections": len(onnx_sample.z)},
     }
 
 
@@ -253,6 +273,7 @@ def main() -> None:
             (streams / name).write_bytes((extract / name).read_bytes())
         report = camera_stream(
             model_dir / "checkpoint_best_total.pth",
+            onnx,
             streams,
             sha,
             Path("/kaggle/tmp/MMAUD"),

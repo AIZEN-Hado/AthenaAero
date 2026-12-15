@@ -261,45 +261,6 @@ SEQUENCE = "V1/filesystem_format/Mavic3"
 LEFT_CAMERA = "calibration/fisheye/left/we_want_rgb-camchain.yaml"
 
 
-def timed_paths(folder: Path) -> tuple[np.ndarray, list[Path]]:
-    paths = sorted(folder.glob("*.npy"), key=lambda path: float(path.stem))
-    return np.array([float(path.stem) for path in paths]), paths
-
-
-def load_points(path: Path) -> np.ndarray:
-    points = np.load(path, allow_pickle=False)
-    return points[np.isfinite(points).all(axis=1)]
-
-
-def detections(t: np.ndarray, paths: list[Path], calib_end: float, detect):
-    from athena.data.detect import cluster_positions, foreground, static_voxels
-    from athena.data.streams import Stream
-
-    static = static_voxels(
-        (load_points(path) for path, time in zip(paths, t) if time < calib_end),
-        detect.voxel_m,
-        detect.static_frac,
-    )
-    clusters = [
-        cluster_positions(
-            foreground(load_points(path), static, detect.voxel_m),
-            detect.cluster_radius_m,
-            detect.min_points,
-            detect.sigma_floor_m,
-            detect.max_std_m,
-        )
-        for path in paths
-    ]
-    counts = [len(z) for z, _ in clusters]
-    return Stream(
-        t,
-        np.concatenate(([0], np.cumsum(counts))).astype(np.int64),
-        np.concatenate([z for z, _ in clusters]),
-        np.concatenate([R for _, R in clusters]),
-        "pos3",
-    )
-
-
 def mount_seed(stream, gt_t, gt_p, calib_end: float, centre, radius: float):
     """Axis-aligned rotation W -> sensor whose predicted drone meets the most cluster frames (ADR-032)."""
     import itertools
@@ -441,6 +402,7 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
     from yaml import safe_load
 
     from athena.config import load_config
+    from athena.data.mmaud import point_stream, timed_paths
     from athena.data.streams import read_ground_truth, write_stream
     from athena.types import CameraIntrinsics
 
@@ -497,7 +459,7 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
 
     streams = working / "streams" / "mavic3"
     streams.mkdir(parents=True, exist_ok=True)
-    gt_t, gt_paths = timed_paths(directory / SEQUENCE / "ground_truth")
+    gt_t, gt_paths = timed_paths((directory / SEQUENCE / "ground_truth").glob("*.npy"))
     np.savez_compressed(
         streams / "gt.npz", t=gt_t, p=np.stack([np.load(path) for path in gt_paths])
     )
@@ -526,8 +488,8 @@ def extract(directory: Path, working: Path, sha: str) -> dict[str, object]:
     }
     report: dict[str, object] = {"revision": revision, "gt_samples": len(gt_t)}
     for sensor, folder in (("lidar", "lidar_360"), ("radar", "radar_enhance_pcl")):
-        stream = detections(
-            *timed_paths(directory / SEQUENCE / folder),
+        stream = point_stream(
+            directory / SEQUENCE / folder,
             calib_end,
             config.detect[sensor],
         )
