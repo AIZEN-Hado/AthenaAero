@@ -62,7 +62,7 @@
 ## Next
 
 
-- Longer-range radar calibration needs an independent recording with usable radar returns and ground truth at the required ranges (OQ-12).
+- OQ-12 candidate found: V1 **M300** (same rig, larger drone). With the Mavic3 radar calibration unchanged, the share of radar frames with a point within 1 m of the projected Leica drone was 66% at 0–7 m, 30% at 7–12 m, 0% at 12–18 m (unexplained, probably outside the field of view) and **45% at 18–27 m**, against a 23 s shifted-GT null of 0%, 0%, 0% and 4%. Next: extract the M300 radar stream with `HF_TOKEN`, refit the radar extrinsic on M300 including the 18–27 m returns, then re-evaluate Mavic3 LiDAR + radar on the eval split. All five V1 sequences fly 12–25 m from the rig about half the time (GT bags).
 - OQ-11 is resolved by ADR-041: two pinned CPUs on a 16-vCPU host meet the TRD §9 two-CPU budget for every sensor set.
 
 ## Results so far
